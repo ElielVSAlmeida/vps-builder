@@ -1,0 +1,15 @@
+- name: Look for the web server
+  ansible.builtin.stat:
+    path: /srv/caddy/compose.yml
+  register: __web_description
+
+- name: Remove it, because there is no app
+  community.docker.docker_compose_v2:
+    project_src: /srv/caddy
+    state: absent
+  when: __web_description.stat.exists
+
+- name: Forget it
+  ansible.builtin.file:
+    path: /srv/caddy/compose.yml
+    state: absent

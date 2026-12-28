@@ -1,0 +1,70 @@
+{{ ansible_managed | comment }}
+{
+	admin unix//config/admin.sock
+	persist_config off
+	cert_issuer acme {
+{% if web_acme_directory %}
+		dir {{ web_acme_directory }}
+{% endif %}
+{% if web_acme_root %}
+		trusted_roots /etc/caddy/authority.pem
+{% endif %}
+{% if web_mode == 'cloudflare' %}
+		# Cloudflare answers on port 443, so only the check over port 80 reaches us.
+		disable_tlsalpn_challenge
+{% endif %}
+	}
+	servers {
+		protocols h1 h2 # h3 needs a UDP port, which the firewall keeps closed (N1)
+		timeouts {
+			read_header 10s
+			read_body 10m
+			idle 2m
+		}
+{% if web_mode == 'cloudflare' %}
+		trusted_proxies static {{ web_allowed | join(' ') }}
+		client_ip_headers CF-Connecting-IP
+		# Cloudflare may send visitors of one site over a connection that it opened for
+		# another, which Caddy would answer with an error 421. Allowing it is safe while
+		# every site asks for the same certificate, as below (N5).
+		strict_sni_host insecure_off
+{% endif %}
+	}
+}
+
+# An app's own value for any of these wins.
+(safe_headers) {
+	header {
+		?Strict-Transport-Security max-age=31536000
+		?X-Content-Type-Options nosniff
+		?X-Frame-Options SAMEORIGIN
+		?Referrer-Policy strict-origin-when-cross-origin
+		-Server
+		-X-Powered-By
+	}
+}
+{% for app in web_apps %}
+
+{{ app.domains | join(', ') }} {
+{% if web_mode == 'cloudflare' %}
+	# Every Cloudflare customer has Cloudflare's addresses. Only our zone has this (N5).
+	tls {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/caddy/cloudflare.pem
+		}
+	}
+{% endif %}
+	import safe_headers
+	request_body {
+		max_size {{ app.upload_limit }}
+	}
+	reverse_proxy app-{{ app.name }}-web-1:{{ app.port }} {
+		# One address, the visitor's, in both web modes. Visitors cannot fake it.
+		header_up X-Forwarded-For {client_ip}
+		transport http {
+			response_header_timeout {{ app.response_timeout }}
+		}
+	}
+}
+{% endfor %}

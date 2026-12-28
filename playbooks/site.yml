@@ -23,8 +23,15 @@
     # Restarts happen in the order of this list. The tunnel comes last, because when its
     # new settings are wrong, no later restart can reach the server.
     - {role: wireguard, tags: [access]}
+    - {role: web_sources, tags: [access, apps]}
     - {role: firewall, tags: [access]}
     - {role: ssh_lockdown, tags: [access]}
+    # From here on the login is proven, so an app that does not start cannot get in its way.
+    - {role: swap, tags: [apps]}
+    - {role: docker, tags: [apps]}
+    - {role: apps, tags: [apps], when: docker_is_ready}
+    - {role: web, tags: [apps], when: docker_is_ready}
+    - {role: old_apps, tags: [apps], when: docker_is_ready}
 
   post_tasks:
     - name: Note that this run reached its end

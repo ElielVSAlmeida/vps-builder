@@ -17,7 +17,9 @@ def test_A4_the_tunnel_restarts_last() -> None:
     """When its new settings are wrong, no later restart can reach the server."""
     play = yaml.safe_load((PROJECT / "playbooks/site.yml").read_text())[0]
     roles = [entry["role"] for entry in play["roles"]]
-    restarting = [r for r in roles if (ROLES / r / "handlers").exists()]
+    # ssh_lockdown proves the login. Roles after it restart nothing that a login needs.
+    before_the_proof = roles[: roles.index("ssh_lockdown")]
+    restarting = [r for r in before_the_proof if (ROLES / r / "handlers").exists()]
     assert restarting[-1] == "wireguard", restarting
 
 

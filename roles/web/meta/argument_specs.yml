@@ -1,0 +1,39 @@
+argument_specs:
+  main:
+    short_description: Runs Caddy, which gives every app HTTPS (D7, W1, W2, N5)
+    options:
+      web_apps:
+        type: list
+        elements: dict
+        required: true
+        description: The app files, checked and completed by app_config. Without any, Caddy is removed.
+      web_image:
+        type: str
+        required: true
+        description: Caddy's image, by digest.
+      web_mode:
+        type: str
+        required: true
+        choices: [cloudflare, direct]
+        description: Whether visitors come through the owner's Cloudflare zone.
+      web_allowed:
+        type: list
+        elements: str
+        required: true
+        description: In Cloudflare mode, the networks whose word is trusted about who the visitor is.
+      web_client_ca:
+        type: str
+        required: true
+        description: In Cloudflare mode, the certificate that signs the one Cloudflare must show.
+      web_user_offset:
+        type: int
+        required: true
+        description: First user number on the server for users inside containers.
+      web_acme_directory:
+        type: str
+        required: true
+        description: Certificate authority to use instead of Let's Encrypt, for tests. Empty means Let's Encrypt.
+      web_acme_root:
+        type: str
+        required: true
+        description: Certificate of that authority, if it is not a public one.
