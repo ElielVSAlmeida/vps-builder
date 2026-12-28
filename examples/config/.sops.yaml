@@ -1,0 +1,6 @@
+# Which files are encrypted, and who can read them (S1).
+# To add a person: add their age public key, then run
+#   sops updatekeys host_vars/web1/secrets.sops.yml
+creation_rules:
+  - path_regex: \.sops\.yml$
+    age: AGE_PUBLIC_KEY

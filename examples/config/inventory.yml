@@ -1,0 +1,8 @@
+# Every server this repo configures. The names, such as web1, are yours to choose.
+servers:
+  hosts:
+    web1:
+      public_ipv4: 192.0.2.10
+      public_ipv6: "2001:db8::10"
+      # The account your provider created. It is deleted once your own login works.
+      provider_user: ubuntu

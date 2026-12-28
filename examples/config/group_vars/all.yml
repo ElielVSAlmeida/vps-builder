@@ -1,0 +1,9 @@
+# Who may log in, and from which devices (A3). Only public keys belong here.
+# To remove a device or a person, delete them here and run bin/apply again.
+people:
+  - name: alice
+    devices:
+      - name: laptop
+        ssh_key: SSH_PUBLIC_KEY
+        wireguard_key: WIREGUARD_PUBLIC_KEY
+        wireguard_address: 10.90.0.2
