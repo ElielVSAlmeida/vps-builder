@@ -1,4 +1,11 @@
+# This may cut the connection that Ansible is using, and then it would wait for an
+# answer that never comes. So the server answers first and restarts 2 seconds later.
 - name: Restart WireGuard
-  ansible.builtin.systemd_service:
-    name: wg-quick@wg0
-    state: restarted
+  # No module can schedule a restart.
+  ansible.builtin.command: systemd-run --on-active=2s systemctl restart wg-quick@wg0
+  changed_when: true
+
+- name: Wait for that restart
+  ansible.builtin.pause:
+    seconds: 5
+  listen: Restart WireGuard
