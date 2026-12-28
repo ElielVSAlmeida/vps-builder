@@ -20,3 +20,10 @@
     - {role: ssh_lockdown, tags: [access]}
     - role: updates
     - role: logs
+
+  post_tasks:
+    - name: Change your own sudo password last
+      ansible.builtin.import_role:
+        name: people
+        tasks_from: own_password
+      tags: [access]

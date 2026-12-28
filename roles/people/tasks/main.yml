@@ -18,6 +18,8 @@
     append: true
     shell: /bin/bash
     password: "{{ people_password_hashes[item.name] }}"
+    # This run uses the old sudo password until the end. See own_password.yml.
+    update_password: "{{ 'on_create' if item.name == ansible_user else 'always' }}"
   loop: "{{ people_accounts }}"
   loop_control:
     label: "{{ item.name }}"
