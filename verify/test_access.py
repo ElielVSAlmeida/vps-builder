@@ -25,6 +25,7 @@ def test_A2_only_keys_and_never_root(server: Server) -> None:
         "kbdinteractiveauthentication no",
         "authenticationmethods publickey",
         "allowgroups vps-admins",
+        "authorizedkeysfile .ssh/authorized_keys",
     }
     assert expected - active == set(), "these SSH settings are not active"
 

@@ -8,6 +8,9 @@ os_auth_pw_max_age: 99999
 # Only accounts made by the people role can log in (A3).
 ssh_allow_groups: vps-admins
 
+# Without this, SSH also reads authorized_keys2, where a key would outlive its device (A3).
+ssh_authorized_keys_file: .ssh/authorized_keys
+
 # The default of 2 locks out anyone whose SSH agent offers a few other keys first.
 # Guessing is not a risk, because only keys are accepted.
 ssh_max_auth_retries: 6
