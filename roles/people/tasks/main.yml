@@ -67,3 +67,8 @@
 - name: Read the accounts that exist now
   ansible.builtin.getent:
     database: passwd
+
+- name: Prove that your own login works before hardening depends on it
+  ansible.builtin.include_tasks: prove_own_login.yml
+  # A preview did not create the account.
+  when: ansible_user != people_login and not ansible_check_mode
