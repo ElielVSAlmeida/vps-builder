@@ -11,3 +11,12 @@ argument_specs:
         elements: str
         required: true
         description: Login names that must not belong to the system.
+      server_check_login:
+        type: str
+        required: true
+        description: The person running this.
+      server_check_login_keys:
+        type: list
+        elements: str
+        required: true
+        description: SSH public keys that person will have after this run.

@@ -50,5 +50,11 @@
     quiet: true
   loop: "{{ server_check_people }}"
 
+- name: Check that this run keeps the key you are logged in with
+  ansible.builtin.include_tasks:
+    file: own_key.yml
+    apply: {tags: [always]}
+  when: ansible_user == server_check_login # the provider's account is deleted last
+
 - name: Read the rest of what the next roles need
   ansible.builtin.setup:

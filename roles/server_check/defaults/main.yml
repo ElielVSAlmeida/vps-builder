@@ -1,2 +1,6 @@
 server_check_time_zone: "{{ time_zone }}"
 server_check_people: "{{ people | map(attribute='name') }}"
+server_check_login: "{{ operator_login }}"
+server_check_login_keys: >-
+  {{ people | selectattr('name', 'equalto', operator_login)
+     | map(attribute='devices') | flatten | map(attribute='ssh_key') }}
