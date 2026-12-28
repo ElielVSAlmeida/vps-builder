@@ -16,16 +16,28 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+def load_fresh() -> None:
+    """Restore web1 as the provider delivers it, with the right time.
+
+    Its clock stood still in the snapshot. Ubuntu refuses package lists that are newer than
+    the clock, and it publishes new ones several times a day.
+    """
+    bench.snapshot("load", "fresh")
+    # chrony only corrects a jump when it starts. Then wait up to 30 seconds for it.
+    correct = "sudo systemctl restart chrony && chronyc waitsync 30 0 0 1"
+    bench.ssh(bench.PUBLIC, correct).check_returncode()
+
+
 @pytest.fixture
 def fresh_server() -> None:
     """web1 as the provider delivers it."""
-    bench.snapshot("load", "fresh")
+    load_fresh()
 
 
 @pytest.fixture(scope="module")
 def shared_fresh_server() -> None:
     """The same, for tests that check nothing was changed."""
-    bench.snapshot("load", "fresh")
+    load_fresh()
 
 
 def restart_web1() -> None:
@@ -47,7 +59,7 @@ def install(request: pytest.FixtureRequest) -> None:
     """Install once per test run, then restart, because some mistakes only show then."""
     if request.config.getoption("--reuse-install"):
         return
-    bench.snapshot("load", "fresh")
+    load_fresh()
     result = bench.apply()
     bench.INSTALL_LOG.write_text(result.stdout)
     assert result.returncode == 0, result.stdout[-3000:]
@@ -59,5 +71,4 @@ def install(request: pytest.FixtureRequest) -> None:
 def installed_server(install: None) -> None:
     """web1 after bin/apply and a restart."""
     bench.snapshot("load", "installed")
-    # Its clock stood still in the snapshot. chrony only corrects a jump when it starts.
-    bench.as_root("systemctl restart chrony")
+    bench.as_root("systemctl restart chrony")  # see load_fresh
