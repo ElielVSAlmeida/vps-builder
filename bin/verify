@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Checks every requirement on the servers in a config repo (H6). Changes nothing.
+# Run it with the tunnel on, from a computer that is not on the server's network.
+# Example: bin/verify ../my-servers
+# Example: bin/verify ../my-servers -k N1
+set -euo pipefail
+
+# shellcheck source=bin/environment
+source "$(dirname "$0")/environment" "${1:-}"
+shift
+
+# Ansible reads the password once per check, so keep it in memory until the end.
+if [[ -z ${ANSIBLE_BECOME_PASSWORD_FILE:-} ]]; then
+    read -rsp "Your sudo password on the servers: " password
+    echo
+    ANSIBLE_BECOME_PASSWORD_FILE=$(mktemp -p "${XDG_RUNTIME_DIR:-/dev/shm}")
+    trap 'rm -f "$ANSIBLE_BECOME_PASSWORD_FILE"' EXIT
+    printf '%s' "$password" >"$ANSIBLE_BECOME_PASSWORD_FILE"
+    export ANSIBLE_BECOME_PASSWORD_FILE
+fi
+
+uv run --locked --project "$project" \
+    pytest "$project/verify" -p no:cacheprovider --hosts=ansible://servers --force-ansible "$@"
