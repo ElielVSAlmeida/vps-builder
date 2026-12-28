@@ -2,7 +2,10 @@
 
 Turns a fresh Ubuntu 26.04 VPS into a hardened host that runs several Docker apps behind Caddy. It is built with Ansible and runs from your computer over SSH.
 
-**Status:** early setup. It cannot configure a server yet. See [docs/PRD.md](docs/PRD.md) for the requirements and phases.
+**Status:** it hardens a server and proves it (phase 1). Docker, Caddy and apps come next. It has only been tried on virtual machines, not yet at a hosting provider.
+
+- To set up a server, follow [docs/setup.md](docs/setup.md).
+- For the requirements and phases, see [docs/PRD.md](docs/PRD.md).
 
 ## Set up a clone
 
