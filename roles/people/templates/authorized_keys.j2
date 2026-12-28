@@ -1,0 +1,5 @@
+{{ ansible_managed | comment }}
+{% for device in item.devices %}
+# {{ device.name }}
+{{ device.ssh_key }}
+{% endfor %}

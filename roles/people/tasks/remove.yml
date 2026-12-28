@@ -1,0 +1,27 @@
+- name: Read who has an account
+  ansible.builtin.getent:
+    database: group
+    key: "{{ __people_group }}"
+    fail_key: false # in check mode the group may not exist yet
+
+- name: Find people who are not in the config
+  ansible.builtin.set_fact:
+    __people_leaving: >-
+      {{ (ansible_facts.getent_group[__people_group] | default([none, none, ''], true))[2]
+         | split(',') | select | difference(people_accounts | map(attribute='name')) }}
+
+- name: End their open sessions
+  # No module can do this. It fails when the person is not logged in, which is fine.
+  ansible.builtin.command: loginctl terminate-user {{ item }}
+  loop: "{{ __people_leaving }}"
+  register: __people_sessions
+  changed_when: __people_sessions.rc == 0
+  failed_when: false
+
+- name: Delete their accounts and home folders
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+    remove: true
+    force: true
+  loop: "{{ __people_leaving }}"

@@ -1,0 +1,49 @@
+- name: Create the group
+  ansible.builtin.group:
+    name: "{{ __people_group }}"
+
+- name: Let the group use sudo with a password (A5)
+  ansible.builtin.template:
+    src: sudoers.j2
+    dest: /etc/sudoers.d/{{ __people_group }}
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+
+- name: Create an account for each person (A3)
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: "{{ __people_group }}"
+    append: true
+    shell: /bin/bash
+    password: "{{ people_password_hashes[item.name] }}"
+  loop: "{{ people_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Create the SSH folders
+  ansible.builtin.file:
+    path: /home/{{ item.name }}/.ssh
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0700"
+  loop: "{{ people_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Allow exactly the keys in the config (A3)
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: /home/{{ item.name }}/.ssh/authorized_keys
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0600"
+  loop: "{{ people_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Remove people who left the config
+  ansible.builtin.include_tasks: remove.yml
