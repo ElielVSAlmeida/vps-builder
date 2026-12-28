@@ -17,3 +17,5 @@
     name: wg-quick@wg0
     state: started
     enabled: true
+  # A preview of a fresh server did not install the package, so there is no unit yet.
+  ignore_errors: "{{ ansible_check_mode }}"

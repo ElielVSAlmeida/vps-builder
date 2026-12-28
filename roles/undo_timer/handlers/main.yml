@@ -6,6 +6,8 @@
     name: vps-undo.timer
     state: restarted
     enabled: true
+  # A preview of a fresh server did not write the unit.
+  ignore_errors: "{{ ansible_check_mode }}"
   listen:
     - Restart sshd # sent by devsec.hardening.ssh_hardening
     - Restart WireGuard
