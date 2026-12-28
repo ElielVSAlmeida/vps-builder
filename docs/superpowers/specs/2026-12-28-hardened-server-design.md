@@ -1,6 +1,6 @@
 # Design: hardened server (phase 1)
 
-Status: waiting for approval · 2026-12-28
+Status: approved by the owner · 2026-12-28
 
 Covers A1 to A7, N1, N2, H1 to H6, S1 and S3 of [the PRD](../../PRD.md).
 
@@ -20,7 +20,7 @@ One command turns a fresh Ubuntu 26.04 server into a hardened one that only its 
 4. Runs one command, which asks for their `sudo` password:
 
    ```sh
-   ansible-playbook -i ../my-servers/inventory.yml playbooks/site.yml --ask-become-pass
+   bin/apply ../my-servers
    ```
 
 5. Runs `verify`, then does the by-hand checks: web console login (A6), provider firewall (N2) and offline key copy (S3).

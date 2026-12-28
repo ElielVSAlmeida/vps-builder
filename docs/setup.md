@@ -14,6 +14,8 @@ This turns a freshly rented Ubuntu 26.04 server into one that only you can log i
    export PATH="$PWD/.tools:$PATH"
    ```
 
+4. Create an SSH key if you have none, with `ssh-keygen -t ed25519`. **Give its `.pub` file to your provider when you rent the server.** `bin/apply` logs in with a key and never with a password.
+
 ## 2. Create your private config repo
 
 It holds your servers, people and encrypted secrets. Keep it private forever.
@@ -48,7 +50,7 @@ Where the values come from:
 
 | Value | Command |
 |---|---|
-| `ssh_key` | `ssh-keygen -t ed25519`, then copy the `.pub` file |
+| `ssh_key` | The `.pub` file of the key from step 1 |
 | `wireguard_public_key` of a device | `wg genkey \| tee laptop.key \| wg pubkey` prints it. `laptop.key` stays on the device |
 | `wireguard_private_key` of the server | `wg genkey`. Note its public key too: `echo KEY \| wg pubkey` |
 | `people_password_hashes` | `openssl passwd -6`, which asks for a password. Use a long one from a password manager: it is for `sudo` and the web console |
