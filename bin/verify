@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Checks every requirement on the servers in a config repo (H6). Changes nothing.
+# Checks every requirement on the servers in a config repo (H6). Changes no settings, but
+# runs small containers of its own for a few seconds, to try what an app must not do.
 # Run it with the tunnel on, from a computer that is not on the server's network.
 # Example: bin/verify ../my-servers
 # Example: bin/verify ../my-servers -k N1
@@ -20,4 +21,5 @@ if [[ -z ${ANSIBLE_BECOME_PASSWORD_FILE:-} ]]; then
 fi
 
 uv run --locked --project "$project" \
-    pytest "$project/verify" -p no:cacheprovider --hosts=ansible://servers --force-ansible "$@"
+    pytest "$project/verify" -p no:cacheprovider --hosts=ansible://servers --force-ansible \
+    --config-folder="$config" "$@"

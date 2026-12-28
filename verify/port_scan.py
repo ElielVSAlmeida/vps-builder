@@ -2,6 +2,7 @@
 
 Uses only the standard library, so it can be sent to another machine:
     ssh somewhere python3 - 192.0.2.10 < verify/port_scan.py
+    ssh somewhere python3 - 192.0.2.10 80 443 < verify/port_scan.py
 """
 
 import asyncio
@@ -68,4 +69,6 @@ def allow_open_files(needed: int) -> None:
 
 if __name__ == "__main__":
     allow_open_files(AT_ONCE + 100)
-    print(json.dumps(asdict(asyncio.run(scan(sys.argv[1])))))
+    target, *chosen = sys.argv[1:]
+    wanted = [int(port) for port in chosen] or EVERY_PORT
+    print(json.dumps(asdict(asyncio.run(scan(target, wanted)))))

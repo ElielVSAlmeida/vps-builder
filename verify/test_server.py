@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from app_files import App
 from conftest import Server
 
 NIGHT = range(2, 5)  # hours, so 02:00 to 04:59
@@ -70,9 +71,10 @@ def test_H2_security_updates_and_reboots_are_on(server: Server) -> None:
 
 
 def test_H3_only_expected_services_listen(
-    server: Server, settings: dict[str, Any]
+    server: Server, settings: dict[str, Any], apps: list[App]
 ) -> None:
-    allowed = {
+    web = {("tcp", 80), ("tcp", 443)} if apps else set()
+    allowed = web | {
         ("tcp", 22),
         ("udp", settings["wireguard_port"]),
         ("udp", 68),  # asks the provider for an IPv4 address
