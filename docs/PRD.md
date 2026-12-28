@@ -182,7 +182,7 @@ S7 blocks a secret before the commit because once it is in the history, deleting
 
 **Later phase:** staging, manual approval and zero-downtime deploys. Approval should work by promoting a release, because GitHub offers required reviewers on private repos only with Enterprise [7].
 
-**The tool's own CI** runs each change on a fresh Ubuntu 26.04 virtual machine: install, `verify`, then a second run that must report no changes. It reports failures but cannot block a merge, because GitHub Free has no protected branches on private repos [17]. The owner accepted this.
+**The tool's own CI** runs each change on a fresh Ubuntu 26.04 virtual machine: install, `verify`, then a second run that must report no changes. This happens on pull requests and when started by hand; a push to `main` repeats only the quick checks, because the server tests take about an hour and already ran before the merge. It reports failures but cannot block a merge, because GitHub Free has no protected branches on private repos [17]. The owner accepted this.
 
 ## 8. Monitoring and logs
 
