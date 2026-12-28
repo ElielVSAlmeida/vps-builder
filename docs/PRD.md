@@ -120,6 +120,7 @@ Each app is its own Docker Compose project. Caddy joins a separate network for e
 | N5 | In Cloudflare mode, 80/443 accept only this site's Cloudflare traffic | Direct request is refused |
 | N6 | Databases have no public port and no internet access | Connection tests |
 | N7 | Containers cannot reach the provider's metadata address (`169.254.169.254`) | Request from a container |
+| N8 | Containers cannot reach the operator's devices through WireGuard, or any other private address outside Docker | Request from a container to a device in the tunnel |
 
 ### Server
 
