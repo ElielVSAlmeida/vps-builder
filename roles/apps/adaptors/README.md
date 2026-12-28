@@ -1,6 +1,6 @@
 # Adaptors
 
-An adaptor lets an app ask for a database, a queue or another service with one line, such as `needs: {postgres: {memory: 512m}}`. Each folder here is one adaptor. **A new one is a new folder; nothing else in the repo has to change.**
+An adaptor lets an app ask for a database, a queue or another service with one line, such as `needs: {postgres: {memory: 512m}}`. Each folder here is one adaptor. **A new one is a new folder and one line in the app guide. No other code has to change.**
 
 Every app gets its own copy of the service. It has no way to the internet, only that app and its workers can reach it, and it runs under the same strict rules as an app.
 
@@ -16,8 +16,9 @@ Every app gets its own copy of the service. It has no way to the internet, only 
 
 1. Create `<name>/adaptor.yml`, with a short name in small letters. The app will use this name as the address.
 2. Add config files next to it, if the service needs any.
-3. Run `uv run --locked pytest tests/repo/test_adaptors.py`. It takes a second and finds missing or wrong settings.
-4. Run the server tests. The test app uses every adaptor in this folder, so they prove that yours starts with its smallest memory, refuses a wrong password, keeps its data, and cannot be reached by other apps.
+3. Add its address to the table in part 4 of `docs/app-guide.md`, so that app developers know about it.
+4. Run `uv run --locked pytest tests/repo/test_adaptors.py tests/repo/test_app_guide.py`. It takes a second and finds missing or wrong settings.
+5. Run the server tests. The test app uses every adaptor in this folder, so they prove that yours starts with its smallest memory, refuses a wrong password, keeps its data, and cannot be reached by other apps.
 
 ### Settings in `adaptor.yml`
 
