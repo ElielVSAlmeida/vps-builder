@@ -1,0 +1,41 @@
+# One app. Copy this to apps/SERVER/ in your config repo, such as apps/web1/blog.yml.
+# The file's name is the app's name. docs/app-guide.md explains every setting.
+
+# By digest, because a tag can be moved to another image.
+image: ghcr.io/example/blog:1.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+domains: [blog.example.com]
+port: 8080 # the one the app listens on, inside its container
+health: /healthz # answers 200 when the app is ready
+user: 1000 # never 0, which is root
+
+# The app is stopped when it uses more memory than this.
+memory: 256m
+cpus: 0.5
+processes: 100
+
+# Everything below is optional.
+
+command: [python3, app.py] # leave out to use the image's own
+
+# The rest of the disk is read-only. writable is kept; scratch is in memory and is lost.
+writable: [/data]
+scratch: [/var/cache/blog]
+
+# Never put a secret here: it can be read with "docker inspect".
+environment: {LOG_LEVEL: info}
+
+# Each name needs a value in blog.sops.yml, and becomes the file /run/secrets/NAME.
+secrets: [mail_password]
+
+# Databases for this app only. Each needs a password in blog.sops.yml.
+needs:
+  postgres: {memory: 512m}
+  redis: {memory: 128m}
+  clickhouse: {memory: 1g, cpus: 1}
+
+# Background jobs: the same image with another command.
+workers:
+  mailer: {command: [python3, app.py, worker], memory: 128m, cpus: 0.25, processes: 50}
+
+upload_limit: 1MB # 10MB if left out
+response_timeout: 30s # 60s if left out

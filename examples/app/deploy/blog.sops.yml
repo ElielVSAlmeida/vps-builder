@@ -1,0 +1,7 @@
+# Fill this in, then encrypt it before you commit it:
+#   sops encrypt --in-place apps/web1/blog.sops.yml
+# Make a password for each database with: openssl rand -hex 24
+mail_password: ""
+postgres_password: ""
+redis_password: ""
+clickhouse_password: ""

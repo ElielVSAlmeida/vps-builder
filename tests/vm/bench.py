@@ -1,6 +1,7 @@
 """Drives the two machines from tests/vm/start: web1 (the server) and outside."""
 
 import os
+import shlex
 import subprocess
 import time
 from pathlib import Path
@@ -73,7 +74,9 @@ def as_root(script: str) -> str:
     """Run a script on web1 as alice with sudo, through the tunnel."""
     password = (BENCH / "sudo-password").read_text()
     options = ["-F", str(BENCH / "ssh_config"), "-l", "alice", TUNNEL]
-    command = ["ssh", *options, "sudo -S -p '' bash -s"]
+    # Read the whole script first: "docker exec" would take the rest of it as its input.
+    shell = """bash -c 'script=$(cat); exec bash -c "$script" </dev/null'"""
+    command = ["ssh", *options, f"sudo -S -p '' {shell}"]
     result = run(*command, stdin=f"{password}\n{script}\n")
     if result.returncode != 0:
         raise RuntimeError(f"{script!r} failed: {result.stdout}{result.stderr}")
@@ -84,6 +87,14 @@ def port_answers(port: int, address: str = PUBLIC) -> bool:
     """Whether the outside world can connect to a TCP port of web1."""
     probe = f"timeout 3 bash -c '</dev/tcp/{address}/{port}'"
     return outside(probe).returncode == 0
+
+
+def fetch(url: str, *options: str) -> Result:
+    """curl on the machine outside. Example: fetch("https://blog.example.com/", "-i")"""
+    trusted = "--cacert /etc/internet/ca.crt"
+    return outside(
+        f"curl -sS --max-time 40 {trusted} {shlex.join(options)} {shlex.quote(url)}"
+    )
 
 
 def snapshot(action: str, name: str) -> None:
