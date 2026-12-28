@@ -12,6 +12,7 @@ environment:
   POSTGRES_DB: app
   POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
 ready: [pg_isready, --quiet, --username=app]
+login: PGPASSWORD="$PASSWORD" psql --host=postgres --username=app --command='SELECT 1'
 least_memory: 128m
 processes: 200
 stop_seconds: 60 # it writes everything to disk first

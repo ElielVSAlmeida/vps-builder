@@ -1,10 +1,12 @@
 """The containers that run now, whoever started them (PRD sections 6 and 9)."""
 
 import json
+import shlex
 from typing import Any
 
 import probe
 import pytest
+import yaml
 from app_files import App
 from conftest import Server
 
@@ -152,6 +154,29 @@ def test_N6_databases_have_no_way_out(
             networks = list(containers[database]["NetworkSettings"]["Networks"])
             assert networks == [f"app-{app.name}_private"], database
             assert networks[0] in internal, f"{networks[0]} leads to the internet"
+
+
+def test_N6_databases_want_the_right_password(server: Server, apps: list[App]) -> None:
+    """The right one is read inside the container, so it never leaves the server."""
+    tries = []
+    for app in apps:
+        for need, container in app.databases_by_need.items():
+            login = shlex.quote(adaptor_login(need))
+            right = f'PASSWORD="$(cat /run/secrets/{need}_password)"; export PASSWORD'
+            for kind, setup in {"right": right, "wrong": "export PASSWORD=x"}.items():
+                run = f"docker exec {container} sh -c {shlex.quote(setup)}'; '{login}"
+                tries.append(
+                    f"{run} >/dev/null 2>&1 && echo {container} {kind} || true"
+                )
+    if not tries:
+        pytest.skip("no app uses a database")
+    let_in = server.as_root("\n".join(tries)).splitlines()
+    assert let_in == [f"{name} right" for app in apps for name in app.databases]
+
+
+def adaptor_login(name: str) -> str:
+    file = probe.PROJECT / "roles/apps/adaptors" / name / "adaptor.yml"
+    return yaml.safe_load(file.read_text())["login"]
 
 
 def knock_on(targets: list[str], shell: str) -> str:

@@ -1,6 +1,5 @@
 """S9: people copy these examples, so they must have the settings the tests prove."""
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -60,9 +59,18 @@ def test_S9_example_has_the_same_settings(
         assert names_in(example) == names_in(settings), file
 
 
-@pytest.mark.parametrize("file", ["blog.yml", "blog.sops.yml"])
 def test_S9_example_app_uses_settings_that_are_tested(
-    tested: dict[str, make_config.Settings], file: str
+    tested: dict[str, make_config.Settings],
 ) -> None:
-    example = yaml.safe_load((EXAMPLE_APP / file).read_text())
-    assert names_in(example) == names_in(tested[str(Path("apps/web1", file))])
+    """The test app uses every adaptor there is, and the example may show only some."""
+    example = yaml.safe_load((EXAMPLE_APP / "blog.yml").read_text())
+    blog = tested["apps/web1/blog.yml"]
+    assert example.pop("needs").keys() <= blog["needs"].keys()
+    assert names_in(example) == names_in({k: blog[k] for k in blog if k != "needs"})
+
+
+def test_S9_example_app_has_a_place_for_each_secret() -> None:
+    example = yaml.safe_load((EXAMPLE_APP / "blog.yml").read_text())
+    values = yaml.safe_load((EXAMPLE_APP / "blog.sops.yml").read_text())
+    passwords = {f"{need}_password" for need in example["needs"]}
+    assert values.keys() == {*example["secrets"], *passwords}

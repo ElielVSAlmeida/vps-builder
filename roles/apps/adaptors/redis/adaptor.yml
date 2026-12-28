@@ -19,5 +19,6 @@ files:
   users.acl.j2: /etc/redis/users.acl
 # Without the password it answers "NOAUTH", which also proves that it is ready.
 ready: [sh, -c, "redis-cli ping | grep -qE 'PONG|NOAUTH'"]
+login: REDISCLI_AUTH="$PASSWORD" redis-cli -h redis ping | grep -q PONG
 least_memory: 32m
 processes: 50

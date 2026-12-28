@@ -7,7 +7,10 @@ import secrets
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 PROGRAM = Path(__file__).with_name("reporting_app.py")
+ADAPTORS = Path(__file__).resolve().parents[2] / "roles" / "apps" / "adaptors"
 # A public image plus a program on its command line, so the tests need no registry.
 IMAGE = (
     "docker.io/library/python:3.14-alpine"
@@ -31,6 +34,12 @@ def smallest_app(domain: str) -> Settings:
     }
 
 
+def adaptors() -> dict[str, Settings]:
+    """Every adaptor there is, so a new one is tested without changing any test."""
+    files = sorted(ADAPTORS.glob("*/adaptor.yml"))
+    return {file.parent.name: yaml.safe_load(file.read_text()) for file in files}
+
+
 def blog() -> Settings:
     worker = ["python3", "-c", PROGRAM.read_text(), "worker"]
     return {
@@ -39,10 +48,10 @@ def blog() -> Settings:
         "scratch": ["/var/cache/blog"],
         "environment": {"GREETING": "hello $USER"},
         "secrets": ["mail_password"],
+        # The least they accept, to prove that they work with it.
         "needs": {
-            "postgres": {"memory": "256m"},
-            "redis": {"memory": "64m"},
-            "clickhouse": {"memory": "512m", "cpus": 1},
+            name: {"memory": adaptor["least_memory"], "cpus": 1}
+            for name, adaptor in adaptors().items()
         },
         "workers": {
             "mailer": {
@@ -58,13 +67,8 @@ def blog() -> Settings:
 
 
 def blog_secrets() -> Settings:
-    names = [
-        "mail_password",
-        "postgres_password",
-        "redis_password",
-        "clickhouse_password",
-    ]
-    return {name: secrets.token_hex(24) for name in names}
+    names = ["mail", *adaptors()]
+    return {f"{name}_password": secrets.token_hex(24) for name in names}
 
 
 def files(server: str) -> dict[str, Settings]:

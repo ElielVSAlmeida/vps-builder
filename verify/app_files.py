@@ -27,16 +27,20 @@ class App:
         return f"app-{self.name}-web-1"
 
     @property
-    def databases(self) -> set[str]:
-        return {
-            f"app-{self.name}-{need}-1" for need in self.settings.get("needs") or ()
-        }
+    def databases_by_need(self) -> dict[str, str]:
+        """Example: {"postgres": "app-blog-postgres-1"}"""
+        needs = self.settings.get("needs") or ()
+        return {need: f"app-{self.name}-{need}-1" for need in needs}
+
+    @property
+    def databases(self) -> list[str]:
+        return list(self.databases_by_need.values())
 
     @property
     def containers(self) -> set[str]:
         workers = self.settings.get("workers") or ()
         own = {f"app-{self.name}-{worker}-1" for worker in workers}
-        return own | self.databases | {self.main_container}
+        return {*own, *self.databases, self.main_container}
 
 
 def read_all(folder: Path) -> list[App]:

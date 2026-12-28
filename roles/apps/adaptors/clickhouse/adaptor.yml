@@ -10,6 +10,9 @@ files:
   server.xml.j2: /etc/clickhouse-server/config.d/vps-builder.xml
   users.xml.j2: /etc/clickhouse-server/users.d/vps-builder.xml
 ready: [sh, -c, "wget -qO- http://127.0.0.1:8123/ping | grep -q Ok"]
+login: >-
+  wget -qO- --header='X-ClickHouse-User: app' --header="X-ClickHouse-Key: $PASSWORD"
+  'http://clickhouse:8123/?query=SELECT%201'
 least_memory: 512m
 processes: 2000 # it starts about 180 threads before the first query
 open_files: 262144
