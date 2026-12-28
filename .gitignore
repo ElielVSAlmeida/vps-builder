@@ -6,6 +6,7 @@ __pycache__/
 
 # Secret scanner, installed as described in README.md
 .tools/
+.ai-jail
 
 # Ansible: collections are installed from requirements.yml, never committed
 .ansible/
