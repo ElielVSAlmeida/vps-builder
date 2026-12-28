@@ -188,21 +188,30 @@ def knock_on(targets: list[str], shell: str) -> str:
     return "\n".join([f"{shell} <<'TRIES'", *tries, "wait", "TRIES"])
 
 
+def ports_of(container: Container, name: str, apps: list[App]) -> set[str]:
+    """What its image says, and for an app also its file: many images say nothing."""
+    exposed = container["Config"].get("ExposedPorts") or {}
+    said = {port.split("/")[0] for port in exposed if port.endswith("/tcp")}
+    return said | {str(a.settings["port"]) for a in apps if a.main_container == name}
+
+
 def test_N6_containers_of_one_app_are_out_of_reach_of_others(
-    server: Server, containers: dict[str, Container]
+    server: Server, containers: dict[str, Container], apps: list[App]
 ) -> None:
     """A stranger tries every port that the server itself can reach."""
-    targets = [
-        f"{network['IPAddress']} {port.split('/')[0]}"
-        for container in containers.values()
+    targets = {
+        f"{network['IPAddress']} {port}": name
+        for name, container in containers.items()
         for network in container["NetworkSettings"]["Networks"].values()
-        for port in container["Config"].get("ExposedPorts") or {}
-        if port.endswith("/tcp")
-    ]
+        for port in ports_of(container, name, apps)
+    }
     if not targets:
         pytest.skip("no container listens yet")
-    from_server = server.as_root(knock_on(targets, "sh"))
+    from_server = server.as_root(knock_on(list(targets), "sh"))
     reachable = [t for t in targets if f"open {t}" in from_server.splitlines()]
+    tried = {targets[target] for target in reachable}
+    needed = {app.main_container for app in apps}
+    assert needed <= tried, f"NOT TESTED: the server cannot reach {needed - tried}"
     assert reachable, "NOT TESTED: the server itself reaches none of them"
     with probe.container(server) as stranger:
         answers = server.as_root(knock_on(reachable, f"docker exec -i {stranger} sh"))
