@@ -184,10 +184,30 @@ The certificate lasts 5 years. `bin/verify` fails during its last month. Then re
 
 **Do not write down the server's address anywhere public.** Cloudflare hides it, but old DNS records and emails sent by the server can give it away.
 
+### Let the server download private images
+
+An app's image contains its code, so it should never be public. The server gets a GitHub account of its own that can read your images and nothing else. If someone breaks into the server, they cannot reach your code repos or change an image. Do this once:
+
+1. Create a second GitHub account for the server, with two-factor login. GitHub allows one extra free account if it only runs a machine. Do not give it access to any repository.
+2. Logged in as that account, open **Settings**, **Developer settings**, **Personal access tokens**, **Tokens (classic)**. Make a token with **only** `read:packages` ticked, that expires after a year. The newer "fine-grained" kind does not work for images.
+3. Run `sops host_vars/web1/secrets.sops.yml` and add this. Each server gets its own token:
+
+   ```yaml
+   registry_logins:
+     - registry: ghcr.io
+       user: SECOND_ACCOUNT
+       token: ghp_...
+   ```
+
+4. After the first push of each app, give that account the role **Read** on its image. Part 5 of [app-guide.md](app-guide.md) tells where.
+
+`bin/verify` asks GitHub what the token may do. It fails if that is more than reading images, or if the token no longer works. An expired token does not stop apps that are running, but a new version or a new server needs it.
+
 ## Later changes
 
 | To | Do this |
 |---|---|
+| Replace the token for private images | Make a new one as the second account, put it in with `sops host_vars/web1/secrets.sops.yml`, run `bin/apply ../my-servers --tags apps`, then delete the old one on GitHub |
 | Add or change an app | Change its files in `apps/web1` and run `bin/apply ../my-servers --tags apps` |
 | Remove an app | Delete its files and run the same. Its data stays in `/srv/apps/NAME/data` on the server until you delete it there |
 | Rename an app | The server sees a new app with an empty database. Remove the old one first. Then, as root on the server, run `mv /srv/apps/OLD /srv/apps/NEW`, and add the app under its new name |
