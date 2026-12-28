@@ -109,6 +109,8 @@ If your internet connection has no IPv6, that scan cannot run and counts as a fa
 | To | Do this |
 |---|---|
 | Add or remove a device or person | Change `group_vars/all.yml` and run `bin/apply`. A new person also needs a password hash |
+| Replace your own SSH key | Add the new key as another device and run `bin/apply`. Log in with it, then remove the old one and run it again. It refuses to remove the key you are logged in with |
+| Change your `sudo` password | Put the new hash in `secrets.sops.yml` and run `bin/apply`, typing the **old** password. It changes at the end of that run |
 | Change only who has access, quickly | `bin/apply ../my-servers --tags access` |
 | Preview a change | `bin/apply ../my-servers --check --diff` |
 | Log in as another person in the config | `VPS_LOGIN=bob bin/apply ../my-servers` |
