@@ -48,10 +48,10 @@ my-servers/
 2. **Connect** through the tunnel if the server answers there, otherwise through its public address. Both must show the same SSH host key.
 3. **Create people** from the config (A2, A3, A5): one account each, one SSH key per device, `sudo` with a password. Anyone removed from the config loses their account and keys.
 4. **Harden** with `devsec.hardening` (H1).
-5. **Set up WireGuard and the firewall:** deny all inbound traffic except 80, 443 and the WireGuard port, on IPv4 and IPv6 (N1). Public SSH stays open until the next step.
-6. **Close public SSH** as described below (A1, A4).
-7. **Remove the provider's default account** and root's SSH keys, once an admin login through the tunnel has worked. Hardening leaves that account with password-free `sudo`, which breaks A5.
-8. **Set updates and logs** (H2, H5).
+5. **Set updates and logs** (H2, H5). This comes before WireGuard, so that no other service still has to restart after the tunnel does.
+6. **Set up WireGuard and the firewall:** deny all inbound traffic except 80, 443 and the WireGuard port, on IPv4 and IPv6 (N1). Public SSH stays open until the next step.
+7. **Close public SSH** as described below (A1, A4).
+8. **Remove the provider's default account** and root's SSH keys, once an admin login through the tunnel has worked. Hardening leaves that account with password-free `sudo`, which breaks A5.
 
 ### Never locking the operator out (A4)
 
@@ -63,6 +63,11 @@ Whenever a run changes WireGuard, SSH or the firewall, including later runs:
 4. Close public SSH, make another new login, then cancel the timer.
 
 If nothing changed, no timer starts and the run reports `changed=0`.
+
+The timer cannot help when nobody's key or password is accepted, or when a run is interrupted. So two more rules, added after the review:
+
+- **Your own login is proven before hardening.** On the first run, right after creating people, the run logs in with your name and uses `sudo`. If that fails it stops there, while the provider's account still works. A repeated run uses the provider's account for as long as it works, so it can correct a wrong key or password.
+- **An interrupted run is noticed.** Services restart at the end of a run, so stopping halfway leaves new settings on the disk and old ones running. A run marks itself as unfinished in `/run` and removes the mark at the end. The next run that finds the mark repeats those restarts and proves the login again, and `verify` fails until then.
 
 ## Approaches considered
 
