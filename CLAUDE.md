@@ -25,14 +25,17 @@ Ansible project that turns a fresh Ubuntu 26.04 VPS into a hardened host running
 When a lint, test or `verify` command is added, write the exact command here in the same change.
 
 - Set up a clone: follow `README.md`. Without it, the commit check (S7) is off.
-- Install the pinned tools: `uv sync --locked`
-- Test the commit check: `uv run --locked pytest tests/repo`
+- Install the pinned tools: `uv sync --locked`, `tools/install` and `uv run --locked ansible-galaxy collection install --no-deps -r requirements.yml`
+- Test the repo itself: `uv run --locked pytest tests/repo`
 - Scan the whole history for secrets: `.githooks/scan-history`
 - Check the scan rules after editing `.betterleaks.toml`: `.tools/betterleaks config check .betterleaks.toml`
 - Lint Ansible: `uv run --locked ansible-lint --offline`
-- Start a fresh test server: `tests/vm/start` (about 7 minutes without KVM). Stop it: `tests/vm/stop`
-- Run every server test on it (refusals, install, `verify`, second run): `uv run --locked tests/vm/check`
-- Only `verify`: `uv run --locked pytest verify --hosts=ansible://servers --ansible-inventory=tests/vm/inventory.yml`
+- Start the two test machines: `tests/vm/start` (under a minute with KVM). Stop them: `tests/vm/stop`
+- Run every server test on them: `uv run --locked pytest tests/vm`
+- The same without installing again, after a run that installed: add `--reuse-install`. Never use it to prove a change to a role.
+- Return the test machines to a saved state: `tests/vm/snapshot load fresh`, or `installed`
+- Harden the servers of a config repo: `bin/apply CONFIG_FOLDER`
+- Only `verify`: `bin/verify CONFIG_FOLDER`
 
 Never commit with `--no-verify`.
 
