@@ -16,7 +16,9 @@
 # Let's Encrypt: checks that a domain leads to the server, then signs a certificate.
 https://192.0.2.20:8443 {
 	tls internal
-	acme_server
+	acme_server {
+		lifetime 6d # the default is 12 hours, and a saved machine may be older
+	}
 }
 
 # Cloudflare: visitors connect here, and it connects to the server from its own

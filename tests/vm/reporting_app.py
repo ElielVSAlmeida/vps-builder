@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 HEARTBEAT = Path("/data/worker")
+FOLDERS = ("/", "/tmp", "/data", "/var/cache/blog")
 
 
 def can_reach(target: str) -> bool:
@@ -44,7 +45,7 @@ class Page(BaseHTTPRequestHandler):
             "visitor": self.headers.get("X-Forwarded-For"),
             "secrets": {f.name: f.read_text() for f in secrets.glob("*")},
             "greeting": os.environ.get("GREETING"),
-            "writes": {name: can_write(name) for name in ("/", "/tmp", "/data")},
+            "writes": {name: can_write(name) for name in FOLDERS},
             "worker": HEARTBEAT.exists() and time.time() - HEARTBEAT.stat().st_mtime,
             "reaches": {target: can_reach(target) for target in targets},
         }

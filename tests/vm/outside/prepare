@@ -7,6 +7,10 @@ mv caddy /usr/local/bin/
 mv internet.service /etc/systemd/system/
 chmod 0644 ca.crt
 
+# Visitors from here trust the authority, like every computer trusts Let's Encrypt.
+cp ca.crt /usr/local/share/ca-certificates/internet.crt
+update-ca-certificates --fresh >/dev/null
+
 # blog and shop are behind Cloudflare, which this machine plays. direct is not.
 cat >>/etc/hosts <<'HOSTS'
 127.0.0.1 blog.example.com shop.example.com

@@ -60,4 +60,11 @@ def _new_certificate(
         .add_extension(x509.BasicConstraints(signer is None, None), critical=True)
     )
     signing_key = signer.key if signer else key
+    # Python refuses a certificate that does not name the key that signed it.
+    own_name = x509.SubjectKeyIdentifier.from_public_key(key.public_key())
+    signed_by = x509.AuthorityKeyIdentifier.from_issuer_public_key(
+        signing_key.public_key()
+    )
+    builder = builder.add_extension(own_name, critical=False)
+    builder = builder.add_extension(signed_by, critical=False)
     return Certificate(key, builder.sign(signing_key, hashes.SHA256()))
