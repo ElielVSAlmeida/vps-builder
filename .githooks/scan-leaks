@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Runs the secret scanner with this project's rules. The hooks and CI share it.
+# Example: .githooks/scan-leaks git .
+set -euo pipefail
+
+project=$(dirname "$0")/..
+PATH="$project/.tools:$PATH"
+
+if ! command -v betterleaks >/dev/null; then
+    echo "betterleaks is not in .tools/ or on PATH, so nothing can be checked (S7)" >&2
+    exit 1
+fi
+
+# --no-allow-signatures: a comment must not be able to switch the check off.
+# --validate and --analyze would send a found secret to its provider.
+exec betterleaks "$@" --config "$project/.betterleaks.toml" --no-banner \
+    --redact --no-allow-signatures --validate=false --analyze=false

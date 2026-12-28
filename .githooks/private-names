@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Prints the owner's real domains and server names, one per line (S7).
+# The list stays in the private config repo; only its path is set here:
+#   git config vpsbuilder.privateNames ~/path/to/private-names.txt
+set -euo pipefail
+
+list=$(git config --type=path vpsbuilder.privateNames || true)
+
+if [[ -z $list ]]; then
+    echo "warning: real domains are not checked; vpsbuilder.privateNames is not set" >&2
+    exit 0
+fi
+if [[ ! -r $list ]]; then
+    echo "cannot read the list set in vpsbuilder.privateNames: $list" >&2
+    exit 1
+fi
+
+# A blank line would match everything.
+grep -vE '^[[:space:]]*(#|$)' "$list" || true

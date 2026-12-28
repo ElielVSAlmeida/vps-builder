@@ -1,0 +1,56 @@
+# What must never enter this repo (S7), on top of the scanner's built-in rules.
+# A filter that returns true drops the finding.
+title = "vps-builder"
+minVersion = "2.0.3"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "public-ipv4"
+description = "IPv4 address outside the private and documentation ranges"
+regex = '''\b(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\b'''
+filter = '''
+matchesAny(finding["secret"], [
+  `^(?:0|10|127)\.`,
+  `^172\.(?:1[6-9]|2[0-9]|3[01])\.`,
+  `^192\.168\.`,
+  `^169\.254\.`,
+  `^255\.`,
+  `^192\.0\.2\.`,
+  `^198\.51\.100\.`,
+  `^203\.0\.113\.`
+])
+'''
+
+[[rules]]
+id = "public-ipv6"
+description = "Global IPv6 address outside the documentation range"
+regex = '''\b[23][0-9a-fA-F]{3}:(?:[0-9a-fA-F]{0,4}:){1,6}[0-9a-fA-F]{0,4}'''
+filter = '''matchesAny(finding["secret"], [`(?i)^2001:0?db8:`])'''
+
+[[rules]]
+id = "personal-email"
+description = "Email address outside example domains and GitHub's no-reply addresses"
+regex = '''[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}'''
+filter = '''
+matchesAny(finding["secret"], [
+  `@(?:[A-Za-z0-9-]+\.)*example\.(?:com|net|org)$`,
+  `@users\.noreply\.github\.com$`
+])
+'''
+
+[[rules]]
+id = "wireguard-key"
+description = "WireGuard private or preshared key: 32 bytes in base64"
+regex = '''(?:^|[^A-Za-z0-9+/=])([A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=)(?:$|[^A-Za-z0-9+/=])'''
+
+[[rules]]
+id = "encrypted-secret"
+description = "Secret encrypted with SOPS, age or Ansible Vault; it belongs in the private config repo"
+regex = '''ENC\[AES256_GCM,|\$ANSIBLE_VAULT;|-----BEGIN AGE ENCRYPTED FILE-----'''
+
+[[rules]]
+id = "password-hash"
+description = "Linux password hash"
+regex = '''\$(?:y|gy|5|6|2[aby])\$[./A-Za-z0-9$=,]{20,}'''

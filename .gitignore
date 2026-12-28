@@ -1,0 +1,15 @@
+# Python tools
+__pycache__/
+*.py[oc]
+.pytest_cache/
+.venv/
+
+# Secret scanner, installed as described in README.md
+.tools/
+
+# Ansible: collections are installed from requirements.yml, never committed
+.ansible/
+collections/
+
+# Test virtual machines: disks, and keys generated during the test (S9)
+.test-vm/

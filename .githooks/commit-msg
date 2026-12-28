@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# S7 covers commit messages too.
+set -euo pipefail
+
+hooks=$(dirname "$0")
+message_file=$1
+
+"$hooks/scan-leaks" stdin <"$message_file"
+
+names=$("$hooks/private-names")
+[[ -n $names ]] || exit 0
+
+if grep -qiF -f <(printf '%s\n' "$names") "$message_file"; then
+    echo "the commit message contains a name from the private list" >&2
+    exit 1
+fi

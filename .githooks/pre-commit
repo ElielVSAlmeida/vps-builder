@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# S7: once a secret is in the history, deleting the file does not remove it,
+# so it has to be stopped before the commit exists.
+set -euo pipefail
+
+hooks=$(dirname "$0")
+
+{ git var GIT_AUTHOR_IDENT; git var GIT_COMMITTER_IDENT; } | "$hooks/scan-leaks" stdin
+
+# The -c options undo personal git settings that change the diff format.
+git -c diff.noprefix=false -c diff.mnemonicPrefix=false \
+    diff --cached --no-ext-diff --no-textconv --no-color |
+    "$hooks/scan-leaks" stdin --git-diff
+
+names=$("$hooks/private-names")
+[[ -n $names ]] || exit 0
+
+status=0
+matches=$(git grep --cached -n -i -F -f - <<<"$names") || status=$?
+[[ $status -ne 1 ]] || exit 0 # 1 means no match; anything higher is an error
+
+echo "a name from the private list is in:" >&2
+cut -d: -f1,2 <<<"$matches" >&2
+exit 1
