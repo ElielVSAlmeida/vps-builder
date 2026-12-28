@@ -1,0 +1,5 @@
+# The throwaway machine from tests/vm/start. Run Ansible from the repo's top folder.
+servers:
+  hosts:
+    test-vm:
+      ansible_ssh_common_args: -F .test-vm/ssh_config

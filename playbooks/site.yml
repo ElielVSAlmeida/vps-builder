@@ -1,0 +1,13 @@
+- name: Turn a fresh server into a hardened Docker host
+  hosts: servers
+  become: true
+  pre_tasks:
+    - name: Refuse any system other than Ubuntu 26.04 (D2)
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['distribution_version'] == '26.04'
+        fail_msg: >-
+          Found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }},
+          but only Ubuntu 26.04 is supported. Nothing was changed.
+        quiet: true

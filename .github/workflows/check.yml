@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 
+# GitHub bills private repos per started minute per job, so keep the jobs few.
 jobs:
-  # One job on purpose: GitHub bills private repos per started minute per job.
   repo:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -26,5 +26,23 @@ jobs:
         run: .githooks/scan-history
       - name: Test the commit check (S5, S7, S8)
         run: uv run --locked pytest tests/repo
-      - name: Confirm this machine can start virtual machines
-        run: test -c /dev/kvm
+      - name: Lint Ansible
+        run: uv run --locked ansible-lint --offline
+
+  server:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Without this check the machine would be emulated and use up the minutes.
+      - name: Get access to KVM
+        run: sudo chmod 0666 /dev/kvm && test -w /dev/kvm
+      - name: Install QEMU
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils xorriso
+      - name: Start a fresh Ubuntu 26.04 machine
+        run: tests/vm/start
+      - name: Install, verify, and run again without changes
+        run: uv run --locked tests/vm/check

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Starts a throwaway Ubuntu 26.04 machine that looks like a freshly rented VPS.
+# Everything it creates, including its SSH key, stays in .test-vm/ (S9).
+# Example: tests/vm/start && ssh -F .test-vm/ssh_config test-vm
+set -euo pipefail
+
+# To upgrade: use a newer dated folder and the matching line of its SHA256SUMS.
+release=20261212
+sha256=3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0
+ssh_port=2222
+boot_timeout=900 # seconds; without KVM the processor is emulated and slow
+
+cd "$(dirname "$0")/../.."
+vm=.test-vm
+image=$vm/ubuntu-26.04-$release.img
+
+fetch_image() {
+    [[ ! -e $image ]] || return 0
+    curl -fsSL -o "$image.part" \
+        "https://cloud-images.ubuntu.com/releases/resolute/release-$release/ubuntu-26.04-server-cloudimg-amd64.img"
+    echo "$sha256  $image.part" | sha256sum --check --quiet
+    mv "$image.part" "$image"
+}
+
+make_disk() {
+    rm -f "$vm/disk.qcow2"
+    qemu-img create -q -f qcow2 -b "$(basename "$image")" -F qcow2 "$vm/disk.qcow2" 40G
+}
+
+make_ssh_access() {
+    rm -f "$vm/key" "$vm/key.pub" "$vm/known_hosts"
+    ssh-keygen -q -t ed25519 -N "" -C test-vm -f "$vm/key"
+    cat >"$vm/ssh_config" <<CONFIG
+Host test-vm
+    HostName 127.0.0.1
+    Port $ssh_port
+    User ubuntu
+    IdentityFile $PWD/$vm/key
+    IdentitiesOnly yes
+    UserKnownHostsFile $PWD/$vm/known_hosts
+    StrictHostKeyChecking accept-new
+    ConnectTimeout 10
+CONFIG
+}
+
+# cloud-init reads its first-boot settings from a disk labelled "cidata".
+make_seed() {
+    mkdir -p "$vm/seed"
+    printf 'instance-id: test-vm\nlocal-hostname: test-vm\n' >"$vm/seed/meta-data"
+    printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$(cat "$vm/key.pub")" \
+        >"$vm/seed/user-data"
+    xorriso -as mkisofs -quiet -V cidata -J -r -o "$vm/seed.iso" "$vm/seed" 2>/dev/null
+}
+
+boot() {
+    local accel=kvm
+    if [[ ! -w /dev/kvm ]]; then
+        accel=tcg
+        echo "no access to /dev/kvm: emulating the processor, so expect about 7 minutes" >&2
+    fi
+    qemu-system-x86_64 -name test-vm -machine q35 -accel "$accel" \
+        -cpu max -smp 2 -m 2048 \
+        -drive "file=$vm/disk.qcow2,if=virtio" \
+        -drive "file=$vm/seed.iso,if=virtio,format=raw,readonly=on" \
+        -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$ssh_port-:22" \
+        -display none -serial "file:$vm/console.log" \
+        -pidfile "$vm/pid" -daemonize
+}
+
+wait_for_first_boot() {
+    local deadline=$((SECONDS + boot_timeout))
+    until ssh -F "$vm/ssh_config" test-vm true 2>/dev/null; do
+        if ((SECONDS > deadline)); then
+            echo "no SSH after ${boot_timeout}s; see $vm/console.log" >&2
+            return 1
+        fi
+        sleep 3
+    done
+    ssh -F "$vm/ssh_config" test-vm cloud-init status --wait
+}
+
+mkdir -p "$vm"
+tests/vm/stop
+fetch_image
+make_disk
+make_ssh_access
+make_seed
+boot
+wait_for_first_boot
+echo "ready after ${SECONDS}s: ssh -F $vm/ssh_config test-vm"

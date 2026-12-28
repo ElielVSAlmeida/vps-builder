@@ -29,6 +29,10 @@ When a lint, test or `verify` command is added, write the exact command here in 
 - Test the commit check: `uv run --locked pytest tests/repo`
 - Scan the whole history for secrets: `.githooks/scan-history`
 - Check the scan rules after editing `.betterleaks.toml`: `.tools/betterleaks config check .betterleaks.toml`
+- Lint Ansible: `uv run --locked ansible-lint --offline`
+- Start a fresh test server: `tests/vm/start` (about 7 minutes without KVM). Stop it: `tests/vm/stop`
+- Run every server test on it (refusals, install, `verify`, second run): `uv run --locked tests/vm/check`
+- Only `verify`: `uv run --locked pytest verify --hosts=ansible://servers --ansible-inventory=tests/vm/inventory.yml`
 
 Never commit with `--no-verify`.
 

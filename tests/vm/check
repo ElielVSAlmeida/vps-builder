@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Full check on a running test machine: refusals, install, verify, and a second
+# run that must change nothing.
+# Example: tests/vm/start && uv run --locked tests/vm/check
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+inventory=tests/vm/inventory.yml
+second_run=.test-vm/second-run.log
+
+pytest tests/vm
+ansible-playbook -i "$inventory" playbooks/site.yml
+pytest verify --hosts=ansible://servers --ansible-inventory="$inventory"
+
+ansible-playbook -i "$inventory" playbooks/site.yml | tee "$second_run"
+if ! grep -qE 'changed=0 +unreachable=0 +failed=0' "$second_run"; then
+    echo "the second run was not clean; see $second_run" >&2
+    exit 1
+fi
