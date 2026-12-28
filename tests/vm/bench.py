@@ -1,5 +1,6 @@
 """Drives the two machines from tests/vm/start: web1 (the server) and outside."""
 
+import json
 import os
 import shlex
 import subprocess
@@ -109,3 +110,12 @@ def config_with(folder: Path, file: str, change: Any) -> Path:
     change(values)
     (folder / file).write_text(yaml.safe_dump(values, sort_keys=False))
     return folder
+
+
+def set_secret(config: Path, name: str, value: Any) -> None:
+    """Add a value to web1's encrypted file. Example: set_secret(copy, "registry_logins", [])"""
+    file = config / "host_vars/web1/secrets.sops.yml"
+    where = json.dumps([name])
+    run(
+        ".tools/sops", "set", "--value-stdin", str(file), where, stdin=json.dumps(value)
+    ).check_returncode()

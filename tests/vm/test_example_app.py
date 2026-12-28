@@ -7,6 +7,7 @@ import base64
 import json
 import re
 from pathlib import Path
+from secrets import token_hex
 from textwrap import dedent
 from typing import Any
 
@@ -24,6 +25,7 @@ REGISTRY = (
     "docker.io/library/registry:3"
     "@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586"
 )
+LOGINS = "/opt/registry"
 SERVICES = ("web", "mailer", "postgres")
 
 type Settings = dict[str, Any]
@@ -36,10 +38,12 @@ def test_C4_example_app_runs_under_the_rules_of_the_guide(tmp_path: Path) -> Non
     on_the_computer = [restrictions(f"blog-{name}-1") for name in SERVICES]
     save_old_database()
     check_that_it_stops_when_told()
-    image = publish()
+    login = start_private_registry()
+    image = publish(login)
     bench.as_root(f"{COMPOSE} down --volumes")
 
-    put_on_the_server(image, tmp_path)
+    config = put_on_the_server(image, login, tmp_path)
+    check_that_only_root_has_the_login(login, config)
     live = json.loads(bench.fetch("https://blog.example.com/").stdout)
     assert live["has_mail_password"] and live["has_database_url"] and live["last_job"]
     assert [restrictions(f"app-blog-{name}-1") for name in SERVICES] == on_the_computer
@@ -95,19 +99,50 @@ def restrictions(container: str) -> Settings:
     }
 
 
-def publish() -> str:
-    """Push the image to a registry on web1 itself, and return its name with digest."""
+def start_private_registry() -> Settings:
+    """On web1 itself. Like GitHub's, it gives nothing to anyone without a login."""
+    login = {"registry": "localhost:5000", "user": "reader", "token": token_hex(20)}
+    make_hash = "caddy hash-password --algorithm bcrypt --bcrypt-cost 5 --plaintext"
+    bench.as_root(f"""set -e
+        umask 022; mkdir -p {LOGINS}
+        echo "reader:$(docker exec web-caddy-1 {make_hash} {login["token"]})" > {LOGINS}/htpasswd
+        docker run --detach --publish 127.0.0.1:5000:5000 --volume {LOGINS}:/auth:ro \\
+            --env REGISTRY_AUTH=htpasswd --env REGISTRY_AUTH_HTPASSWD_REALM=test \\
+            --env REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd {REGISTRY}
+        sleep 3""")
+    return login
+
+
+def publish(login: Settings) -> str:
+    """Push the image as its developer, and return its name with digest."""
     name = "localhost:5000/blog:1.0.0"
-    bench.as_root(
-        f"docker run --detach --publish 127.0.0.1:5000:5000 {REGISTRY} && sleep 3"
-        f" && docker tag blog {name} && docker push {name}"
+    # The developer's own login, kept apart from the one that bin/apply gives the server.
+    docker = f"DOCKER_CONFIG={LOGINS}/developer docker"
+    bench.as_root(f"""set -e
+        {docker} login --username reader --password {login["token"]} localhost:5000
+        docker tag blog {name}
+        {docker} push {name}
+        docker image rm {name}""")
+    shown = bench.as_root(
+        f"{docker} manifest inspect --insecure --verbose {name}",
     )
-    show = f"docker image inspect --format '{{{{json .RepoDigests}}}}' {name}"
-    digests = json.loads(bench.as_root(show))
-    return next(digest for digest in digests if digest.startswith("localhost:5000/"))
+    return f"{name}@{json.loads(shown)['Descriptor']['digest']}"
 
 
-def put_on_the_server(image: str, folder: Path) -> None:
+def check_that_only_root_has_the_login(login: Settings, config: Path) -> None:
+    file = "/root/.docker/config.json"
+    assert bench.as_root(f"stat -c '%a %U' {file}") == "600 root\n"
+    seen_by_an_app = bench.as_root(
+        "docker exec app-blog-web-1 env; docker inspect app-blog-web-1"
+    )
+    assert login["token"] not in seen_by_an_app
+    passed = bench.verify("-k", "S10", config=config)
+    assert passed.returncode == 0, passed.stdout[-3000:]
+    bench.as_root(f"chmod 0644 {file}")
+    assert bench.verify("-k", "S10", config=config).returncode != 0
+
+
+def put_on_the_server(image: str, login: Settings, folder: Path) -> Path:
     example = yaml.safe_load((EXAMPLE / "deploy/blog.yml").read_text())
 
     def become_the_example(app: Settings) -> None:
@@ -115,8 +150,11 @@ def put_on_the_server(image: str, folder: Path) -> None:
         app.update({**example, "image": image, "needs": app["needs"]})
 
     config = bench.config_with(folder, "apps/web1/blog.yml", become_the_example)
+    bench.set_secret(config, "registry_logins", [login])
     result = bench.apply("--tags", "apps", config=config)
     assert result.returncode == 0, result.stdout[-3000:]
+    assert login["token"] not in result.stdout
+    return config
 
 
 def save_old_database() -> None:
