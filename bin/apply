@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Hardens the servers in a config repo, or brings them up to date. Safe to repeat.
+# Example: bin/apply ../my-servers
+# Example: bin/apply ../my-servers --limit web1 --check --diff
+set -euo pipefail
+
+# shellcheck source=bin/environment
+source "$(dirname "$0")/environment" "${1:-}"
+shift
+
+ask=(--ask-become-pass)
+[[ -z ${ANSIBLE_BECOME_PASSWORD_FILE:-} ]] || ask=()
+
+exec uv run --locked --project "$project" \
+    ansible-playbook "$project/playbooks/site.yml" "${ask[@]}" "$@"

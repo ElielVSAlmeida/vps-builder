@@ -1,0 +1,10 @@
+# How to reach a server. The connection role switches to the public address when
+# the tunnel does not answer.
+ansible_host: "{{ wireguard_address }}"
+
+# With several people in the config, each one sets VPS_LOGIN to their own name.
+ansible_user: "{{ lookup('ansible.builtin.env', 'VPS_LOGIN') | default(people[0].name, true) }}"
+
+# The same name for both addresses means the tunnel must show the host key that
+# was seen on the public address.
+ansible_ssh_extra_args: -o HostKeyAlias={{ inventory_hostname }} -o StrictHostKeyChecking=accept-new
