@@ -1,0 +1,21 @@
+# See README.md in the folder above for what each setting means.
+image: docker.io/library/postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+port: 5432
+user: 999
+data: /var/lib/postgresql
+scratch: [/tmp, /var/run/postgresql]
+environment:
+  POSTGRES_USER: app
+  POSTGRES_DB: app
+  POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+ready: [pg_isready, --quiet, --username=app]
+least_memory: 128m
+processes: 200
+stop_seconds: 60 # it writes everything to disk first
+
+# The image sets the password only when it creates the database. Logins from inside the
+# container need none, so this works whatever the old one was.
+change_password:
+  - sh
+  - -c
+  - echo "ALTER USER app PASSWORD :'new'" | psql --quiet --username=app --set=new="$(cat /run/secrets/postgres_password)"
