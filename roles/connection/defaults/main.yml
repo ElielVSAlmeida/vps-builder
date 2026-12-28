@@ -1,0 +1,2 @@
+connection_public_address: "{{ public_ipv4 | default(public_ipv6) }}"
+connection_provider_user: "{{ provider_user }}"

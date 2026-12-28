@@ -1,0 +1,38 @@
+- name: Read what the server is
+  ansible.builtin.setup:
+    gather_subset: [min]
+  become: false
+
+- name: Refuse to configure the operator's own computer (A7)
+  ansible.builtin.assert:
+    that: >-
+      ansible_facts['machine_id'] !=
+      lookup('ansible.builtin.file', '/etc/machine-id')
+    fail_msg: >-
+      {{ inventory_hostname }} is the computer you are running this on: both have the same
+      /etc/machine-id. Nothing was changed.
+    quiet: true
+
+- name: Refuse any system other than Ubuntu 26.04 (D2)
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['distribution_version'] == '26.04'
+    fail_msg: >-
+      Found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }},
+      but only Ubuntu 26.04 is supported. Nothing was changed.
+    quiet: true
+
+- name: Look for the time zone
+  ansible.builtin.stat:
+    path: /usr/share/zoneinfo/{{ server_check_time_zone }}
+  become: false
+  register: __server_check_zone
+
+- name: Refuse a time zone that does not exist (H2)
+  ansible.builtin.assert:
+    that: __server_check_zone.stat.isreg | default(false)
+    fail_msg: >-
+      time_zone is '{{ server_check_time_zone }}', which the server does not know. Expected a
+      name such as Europe/Lisbon; list them with: timedatectl list-timezones
+    quiet: true

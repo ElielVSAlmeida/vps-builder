@@ -1,0 +1,12 @@
+# Every device of every person, in one list.
+__config_check_devices: "{{ people | map(attribute='devices') | flatten }}"
+
+# These would silently disconnect one device if two had the same value.
+__config_check_unique:
+  wireguard_address: >-
+    {{ [wireguard_address] + __config_check_devices | map(attribute='wireguard_address') }}
+  wireguard_key: "{{ __config_check_devices | map(attribute='wireguard_key') }}"
+  people name: "{{ people | map(attribute='name') }}"
+
+__config_check_ssh_key: '^(ssh-ed25519|ecdsa-sha2-\S+|sk-\S+|ssh-rsa) AAAA\S+'
+__config_check_wireguard_key: '^[A-Za-z0-9+/]{43}=$'

@@ -1,0 +1,12 @@
+argument_specs:
+  main:
+    short_description: Finds the way in, through the tunnel or through the public address
+    options:
+      connection_public_address:
+        type: str
+        required: true
+        description: Address to use when the tunnel does not answer.
+      connection_provider_user:
+        type: str
+        required: true
+        description: Account to use when the server does not know the operator yet.

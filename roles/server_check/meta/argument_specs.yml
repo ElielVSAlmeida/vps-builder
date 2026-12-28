@@ -1,0 +1,8 @@
+argument_specs:
+  main:
+    short_description: Refuses the wrong server before anything is changed
+    options:
+      server_check_time_zone:
+        type: str
+        required: true
+        description: Time zone the server must know.

@@ -1,0 +1,54 @@
+- name: Refuse to configure the operator's own computer (A7)
+  ansible.builtin.assert:
+    that: ansible_connection | default('ssh') != 'local'
+    fail_msg: >-
+      ansible_connection is '{{ ansible_connection | default('ssh') }}' for {{ inventory_hostname }},
+      which means this computer. Remove it. Nothing was changed.
+    quiet: true
+
+- name: Require a public address
+  ansible.builtin.assert:
+    that: public_ipv4 is defined or public_ipv6 is defined
+    fail_msg: "{{ inventory_hostname }} needs public_ipv4, public_ipv6 or both in inventory.yml."
+    quiet: true
+
+- name: Refuse values that must be different but are not (A3)
+  ansible.builtin.assert:
+    that: item.value | length == item.value | unique | length
+    fail_msg: >-
+      Two entries have the same {{ item.key }}: {{ item.value | sort | join(', ') }}.
+      Each needs its own.
+    quiet: true
+  loop: "{{ __config_check_unique | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Refuse keys that are not keys, such as the examples (A3)
+  ansible.builtin.assert:
+    that:
+      - item.ssh_key is match(__config_check_ssh_key)
+      - item.wireguard_key is match(__config_check_wireguard_key)
+    fail_msg: >-
+      Device '{{ item.name }}' has ssh_key '{{ item.ssh_key }}' and wireguard_key
+      '{{ item.wireguard_key }}'. Expected an SSH public key, which starts with a type such as
+      ssh-ed25519, and a WireGuard public key, which is 44 characters long.
+    quiet: true
+  loop: "{{ __config_check_devices }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Require a password hash for each person, because sudo asks for it (A5)
+  ansible.builtin.assert:
+    that: people | map(attribute='name') | difference(people_password_hashes) == []
+    fail_msg: >-
+      No entry in people_password_hashes for:
+      {{ people | map(attribute='name') | difference(people_password_hashes) | join(', ') }}.
+    quiet: true
+
+- name: Refuse a person named like the provider's account, which gets deleted (A5)
+  ansible.builtin.assert:
+    that: provider_user not in people | map(attribute='name')
+    fail_msg: >-
+      '{{ provider_user }}' is both a person and the provider_user, which is deleted after
+      the first login through the tunnel. Give the person another name.
+    quiet: true
