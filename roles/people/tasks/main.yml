@@ -1,0 +1,74 @@
+- name: Create the group
+  ansible.builtin.group:
+    name: "{{ __people_group }}"
+
+- name: Let the group use sudo with a password (A5)
+  ansible.builtin.template:
+    src: sudoers.j2
+    dest: /etc/sudoers.d/{{ __people_group }}
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+
+- name: Create an account for each person (A3)
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: "{{ __people_group }}"
+    append: true
+    shell: /bin/bash
+    password: "{{ people_password_hashes[item.name] }}"
+    # This run uses the old sudo password until the end. See own_password.yml.
+    update_password: "{{ 'on_create' if item.name == ansible_user else 'always' }}"
+  loop: "{{ people_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+# After hardening, new home folders would be readable by the group of their owner.
+- name: Let only the owner into each home folder (H1)
+  ansible.builtin.file:
+    path: /home/{{ item.name }}
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0700"
+  loop: "{{ people_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the SSH folders
+  ansible.builtin.file:
+    path: /home/{{ item.name }}/.ssh
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0700"
+  loop: "{{ people_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Allow exactly the keys in the config (A3)
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: /home/{{ item.name }}/.ssh/authorized_keys
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0600"
+  loop: "{{ people_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Remove people who left the config
+  ansible.builtin.include_tasks: remove.yml
+
+# server_check read this list before the accounts existed, and devsec.hardening uses
+# the list it finds. Without this, the first run would not harden the new accounts.
+- name: Read the accounts that exist now
+  ansible.builtin.getent:
+    database: passwd
+
+- name: Prove that your own login works before hardening depends on it
+  ansible.builtin.include_tasks: prove_own_login.yml
+  # A preview did not create the account.
+  when: ansible_user != people_login and not ansible_check_mode

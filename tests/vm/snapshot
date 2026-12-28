@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Saves or restores both test machines, running programs included.
+
+Example: tests/vm/snapshot save fresh
+Example: tests/vm/snapshot load fresh
+"""
+
+import socket
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+BENCH = Path(__file__).resolve().parents[2] / ".test-vm"
+PROMPT = b"(qemu) "
+
+
+def read_answer(monitor: socket.socket) -> str:
+    answer = b""
+    while not answer.endswith(PROMPT):
+        part = monitor.recv(4096)
+        if not part:
+            raise RuntimeError(f"QEMU closed its monitor after: {answer.decode()!r}")
+        answer += part
+    return answer.decode()
+
+
+def ask_qemu(machine: str, command: str) -> None:
+    with socket.socket(socket.AF_UNIX) as monitor:
+        monitor.settimeout(60)
+        monitor.connect(str(BENCH / machine / "monitor"))
+        read_answer(monitor)
+        monitor.sendall(command.encode() + b"\n")
+        answer = read_answer(monitor)
+    if "Error" in answer:
+        raise RuntimeError(f"{machine}: {command!r} failed: {answer}")
+
+
+if __name__ == "__main__":
+    action, name = sys.argv[1:]
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(ask_qemu, ("web1", "outside"), [f"{action}vm {name}"] * 2))

@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# Stops the machine started by tests/vm/start. Does nothing if it is not running.
+# Stops the machines started by tests/vm/start. Does nothing if none is running.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-pid_file=.test-vm/pid
 
-[[ -e $pid_file ]] || exit 0
-pid=$(cat "$pid_file")
-
-# After a crash the number may belong to another program, so check the name first.
-if [[ $(ps -o args= -p "$pid" || true) == *"-name test-vm "* ]]; then
-    kill "$pid"
-    tail --pid="$pid" -f /dev/null
-fi
-rm -f "$pid_file"
+for machine in web1 outside; do
+    pid_file=.test-vm/$machine/pid
+    [[ -e $pid_file ]] || continue
+    pid=$(cat "$pid_file")
+    # After a crash the number may belong to another program, so check the name first.
+    if [[ $(ps -o args= -p "$pid" || true) == *"-name test-$machine "* ]]; then
+        kill "$pid"
+        tail --pid="$pid" -f /dev/null
+    fi
+    rm -f "$pid_file"
+done

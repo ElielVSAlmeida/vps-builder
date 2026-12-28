@@ -1,0 +1,65 @@
+# The settings a config repo must have. examples/config shows each one in place.
+argument_specs:
+  main:
+    short_description: Refuses a config with a mistake in it, before connecting to the server
+    options:
+      time_zone:
+        type: str
+        required: true
+        description: Zone for the 02:00 to 05:00 update window (H2), such as Europe/Lisbon.
+      wireguard_address:
+        type: str
+        required: true
+        description: The server's address inside the tunnel.
+      public_ipv4:
+        type: str
+        description: The server's public IPv4 address. At least one public address is required.
+      public_ipv6:
+        type: str
+        description: The server's public IPv6 address, if it has one.
+      provider_user:
+        type: str
+        required: true
+        description: The account the provider created. It is removed after the first run.
+      people:
+        type: list
+        elements: dict
+        required: true
+        description: Who may log in (A3).
+        options:
+          name:
+            type: str
+            required: true
+            description: Login name.
+          devices:
+            type: list
+            elements: dict
+            required: true
+            description: One entry per computer or phone, each with its own keys.
+            options:
+              name:
+                type: str
+                required: true
+                description: Any name that helps to recognise the device.
+              ssh_key:
+                type: str
+                required: true
+                description: SSH public key.
+              wireguard_public_key:
+                type: str
+                required: true
+                description: WireGuard public key.
+              wireguard_address:
+                type: str
+                required: true
+                description: The device's address inside the tunnel.
+      wireguard_private_key:
+        type: str
+        required: true
+        no_log: true
+        description: The server's WireGuard private key, encrypted in the config repo.
+      people_password_hashes:
+        type: dict
+        required: true
+        no_log: true
+        description: The hash of each person's sudo password, by login name.

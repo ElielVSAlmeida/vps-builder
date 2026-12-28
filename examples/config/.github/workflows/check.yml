@@ -1,0 +1,32 @@
+name: check
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      SOPS_URL: https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64
+      SOPS_SHA256: e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+      BETTERLEAKS_URL: https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_linux_x64.tar.gz
+      BETTERLEAKS_SHA256: 08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools
+        run: |
+          mkdir "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
+          curl -fsSL -o sops "$SOPS_URL"
+          curl -fsSL -o betterleaks.tar.gz "$BETTERLEAKS_URL"
+          echo "$SOPS_SHA256  sops" | sha256sum --check
+          echo "$BETTERLEAKS_SHA256  betterleaks.tar.gz" | sha256sum --check
+          tar -xzf betterleaks.tar.gz betterleaks
+          chmod +x sops
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Check that every secret is encrypted (S1)
+        run: ./check-secrets

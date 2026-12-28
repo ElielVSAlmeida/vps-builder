@@ -1,0 +1,55 @@
+# One attempt each: OpenSSH blocks an address for a while after repeated failures.
+- name: Try the tunnel
+  ansible.builtin.ping:
+  become: false
+  ignore_unreachable: true
+  register: __connection_tunnel
+
+# Before your own account: as long as this one works, it can correct a wrong key or
+# password hash of yours. Hardening refuses it, and later it is deleted.
+- name: Try the public address with the provider's account
+  ansible.builtin.ping:
+  become: false
+  vars:
+    ansible_host: "{{ connection_public_address }}"
+    ansible_user: "{{ connection_provider_user }}"
+  when: __connection_tunnel is unreachable
+  ignore_unreachable: true
+  register: __connection_provider
+
+- name: Try the public address with your own account
+  ansible.builtin.ping:
+  become: false
+  vars:
+    ansible_host: "{{ connection_public_address }}"
+  when:
+    - __connection_tunnel is unreachable
+    - __connection_provider is unreachable
+  ignore_unreachable: true
+  register: __connection_public
+
+- name: Stop when nothing answers
+  ansible.builtin.fail:
+    msg: >-
+      Cannot log in to {{ inventory_hostname }}: not as {{ ansible_user }} at
+      {{ wireguard_address }} (tunnel), not as {{ connection_provider_user }} at
+      {{ connection_public_address }}, and not as {{ ansible_user }} there.
+      If this server is already set up, turn the tunnel on and try again.
+      The last answer was: {{ __connection_public.msg | default('none') }}
+  when: __connection_public is unreachable
+
+- name: Keep using the public address
+  ansible.builtin.set_fact:
+    connection_address: "{{ connection_public_address }}"
+  when: __connection_tunnel is unreachable
+
+- name: Keep using the provider's account
+  ansible.builtin.set_fact:
+    connection_login: "{{ connection_provider_user }}"
+  when:
+    - __connection_tunnel is unreachable
+    - __connection_provider is not unreachable
+
+- name: Remember which way in was used
+  ansible.builtin.set_fact:
+    connection_through_tunnel: "{{ __connection_tunnel is not unreachable }}"

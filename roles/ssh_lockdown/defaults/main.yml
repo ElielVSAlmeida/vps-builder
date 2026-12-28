@@ -1,0 +1,4 @@
+ssh_lockdown_address: "{{ wireguard_address }}"
+ssh_lockdown_login: "{{ operator_login }}"
+ssh_lockdown_provider_user: "{{ provider_user }}"
+ssh_lockdown_patience: 60

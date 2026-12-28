@@ -1,0 +1,4 @@
+argument_specs:
+  main:
+    short_description: Keeps the devsec.hardening baseline in place after a restart (H1)
+    options: {}

@@ -1,0 +1,5 @@
+argument_specs:
+  main:
+    short_description: Notices a run that stopped halfway, and repeats the restarts it lost (A4)
+  finish:
+    short_description: Notes that this run reached its end

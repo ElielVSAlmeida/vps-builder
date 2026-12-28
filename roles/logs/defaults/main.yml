@@ -1,0 +1,2 @@
+logs_days: 30
+logs_max_size: 1G

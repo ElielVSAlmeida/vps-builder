@@ -1,0 +1,2 @@
+# Used by the tunnel, the firewall and verify.
+wireguard_port: 51820

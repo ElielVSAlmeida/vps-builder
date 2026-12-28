@@ -1,0 +1,24 @@
+# Hardening lets only the people in the config log in. From then on the provider's
+# account is refused, long before it is deleted. If your own key or password hash is
+# wrong at that moment, nobody can log in or use sudo, and the undo timer cannot help:
+# it only opens a port (A4).
+- name: Log in with your own account and use sudo
+  # sudo sets SUDO_USER to who asked, so the answer proves the login and sudo together.
+  ansible.builtin.command: printenv SUDO_USER
+  vars:
+    ansible_user: "{{ people_login }}"
+  register: __people_own_login
+  changed_when: false
+  ignore_errors: true # the next task explains
+  ignore_unreachable: true
+
+- name: Stop while the provider's account still works (A4)
+  ansible.builtin.assert:
+    that: __people_own_login.stdout | default('') == people_login
+    fail_msg: >-
+      Could not log in as {{ people_login }} and use sudo. Nothing was locked yet, and
+      {{ ansible_user }} still works. Check in the config repo that your device has the ssh_key
+      of this computer and that people_password_hashes has the hash of the password you typed.
+      Then run this again. The error was:
+      {{ __people_own_login.msg | default(__people_own_login.stderr | default('none'), true) }}
+    quiet: true

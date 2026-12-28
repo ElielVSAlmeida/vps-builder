@@ -1,0 +1,6 @@
+# Updates install and the server restarts between 02:00 and 05:00 in this zone (H2).
+# List the names with: timedatectl list-timezones
+time_zone: Etc/UTC
+
+# The server's address inside the tunnel.
+wireguard_address: 10.90.0.1

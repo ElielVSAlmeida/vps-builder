@@ -1,0 +1,22 @@
+argument_specs:
+  main:
+    short_description: Refuses the wrong server before anything is changed
+    options:
+      server_check_time_zone:
+        type: str
+        required: true
+        description: Time zone the server must know.
+      server_check_people:
+        type: list
+        elements: str
+        required: true
+        description: Login names that must not belong to the system.
+      server_check_login:
+        type: str
+        required: true
+        description: The person running this.
+      server_check_login_keys:
+        type: list
+        elements: str
+        required: true
+        description: SSH public keys that person will have after this run.

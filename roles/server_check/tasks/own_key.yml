@@ -1,0 +1,51 @@
+# The next role makes authorized_keys exactly what the config says. If the key of this
+# very login is not in there, nobody can log in again, and the undo timer cannot help:
+# it opens public SSH, but the key stays gone.
+- name: Read where this login came from
+  ansible.builtin.command: printenv SSH_CONNECTION
+  become: false
+  register: __server_check_connection
+  changed_when: false
+  check_mode: false
+
+- name: Find the key it used
+  # The address and port together belong to one login only.
+  ansible.builtin.command:
+    argv:
+      - journalctl
+      - --boot
+      - --lines=1
+      - --output=cat
+      - --quiet
+      - --grep=^Accepted publickey for {{ server_check_login }} from {{ __server_check_from[0] }} port {{ __server_check_from[1] }}\b
+  vars:
+    __server_check_from: "{{ __server_check_connection.stdout.split() }}"
+  become: true
+  register: __server_check_key_used
+  changed_when: false
+  failed_when: __server_check_key_used.rc not in [0, 1] # 1: not found
+  check_mode: false
+
+- name: Calculate the fingerprints of the keys in the config
+  ansible.builtin.command:
+    cmd: ssh-keygen -lf -
+    stdin: "{{ server_check_login_keys | join('\n') }}"
+  become: false
+  register: __server_check_fingerprints
+  changed_when: false
+  failed_when: false # it fails without any key, and then the next task explains
+  check_mode: false
+
+- name: Refuse to remove the key you are logged in with (A4)
+  ansible.builtin.assert:
+    that:
+      - __server_check_used in __server_check_known
+    fail_msg: >-
+      The key you are logged in with is not in the config, so this run would lock you out.
+      You are {{ server_check_login }}, using {{ __server_check_used }}. To replace a key, add
+      the new one as another device, run this, log in with it, and only then remove the old one.
+      Nothing was changed.
+    quiet: true
+  vars:
+    __server_check_used: "{{ __server_check_key_used.stdout.split() | last | default('a key the log does not show') }}"
+    __server_check_known: "{{ __server_check_fingerprints.stdout_lines | map('split') | map(attribute=1) }}"

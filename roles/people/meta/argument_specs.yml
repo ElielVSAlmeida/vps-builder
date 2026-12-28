@@ -1,0 +1,18 @@
+argument_specs:
+  main:
+    short_description: One account per person, one SSH key per device, sudo with a password (A2, A3, A5)
+    options:
+      people_accounts:
+        type: list
+        elements: dict
+        required: true
+        description: People and their devices, as described in the config_check role.
+      people_password_hashes:
+        type: dict
+        required: true
+        no_log: true
+        description: The hash of each person's sudo password, by login name.
+      people_login:
+        type: str
+        required: true
+        description: The person running this, whose login must work before hardening starts.

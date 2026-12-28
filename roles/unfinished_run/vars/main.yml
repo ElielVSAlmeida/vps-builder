@@ -1,0 +1,16 @@
+# /run is emptied at boot. That is right, because at boot every service loads its
+# current settings. verify looks for this file too.
+__unfinished_run_marker: /run/vps-builder-unfinished
+
+# Every handler of our own roles, and those of devsec.hardening that can be repeated.
+# Two of its handlers cannot:
+# - Restart auditd: it fails when the run stopped before auditd was installed. Its
+#   settings only say how it keeps its log, and they load at the next boot.
+# - Remount filesystems: it needs a list from the run that was lost, and we set no mounts.
+__unfinished_run_handlers:
+  - Update-initramfs
+  - Reload systemd
+  - Restart sshd
+  - Restart WireGuard
+  - Restart the update timers
+  - Restart the journal

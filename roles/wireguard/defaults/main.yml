@@ -1,0 +1,1 @@
+wireguard_devices: "{{ people | map(attribute='devices') | flatten }}"

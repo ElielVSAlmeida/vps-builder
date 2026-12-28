@@ -1,0 +1,3 @@
+# Everyone this tool created is in this group: it gives sudo and SSH access, and
+# it shows who to remove when they leave the config.
+__people_group: vps-admins

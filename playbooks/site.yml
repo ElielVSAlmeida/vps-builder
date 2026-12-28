@@ -1,13 +1,40 @@
-- name: Turn a fresh server into a hardened Docker host
+- name: Turn a fresh server into a hardened host
   hosts: servers
+  # The first roles must look at the server before anything asks for sudo.
+  gather_facts: false
   become: true
-  pre_tasks:
-    - name: Refuse any system other than Ubuntu 26.04 (D2)
-      ansible.builtin.assert:
-        that:
-          - ansible_facts['distribution'] == 'Ubuntu'
-          - ansible_facts['distribution_version'] == '26.04'
-        fail_msg: >-
-          Found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }},
-          but only Ubuntu 26.04 is supported. Nothing was changed.
-        quiet: true
+  roles:
+    - {role: config_check, tags: [always]}
+    - {role: connection, tags: [always]}
+    - {role: server_check, tags: [always]}
+    # Everything before this only looks. Everything after it may change the server.
+    - {role: unfinished_run, tags: [always]}
+    - {role: package_lists, tags: [access]}
+    # Must come before every role that restarts SSH or the tunnel; see its handlers.
+    - {role: undo_timer, tags: [access]}
+    - {role: people, tags: [access]}
+    - role: baseline_persistence
+    # Settings: inventory/group_vars/servers/hardening.yml
+    - role: devsec.hardening.os_hardening
+    - role: devsec.hardening.ssh_hardening
+    - role: updates
+    - role: logs
+    # Restarts happen in the order of this list. The tunnel comes last, because when its
+    # new settings are wrong, no later restart can reach the server.
+    - {role: wireguard, tags: [access]}
+    - {role: firewall, tags: [access]}
+    - {role: ssh_lockdown, tags: [access]}
+
+  post_tasks:
+    - name: Note that this run reached its end
+      ansible.builtin.import_role:
+        name: unfinished_run
+        tasks_from: finish
+      tags: [always]
+
+    # Nothing can come after this: the password typed at the start stops working.
+    - name: Change your own sudo password last
+      ansible.builtin.import_role:
+        name: people
+        tasks_from: own_password
+      tags: [access]

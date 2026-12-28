@@ -1,0 +1,6 @@
+# Used by ssh_lockdown, once a login through the tunnel has worked.
+- name: Use the tunnel from here on
+  ansible.builtin.set_fact:
+    connection_address: "{{ wireguard_address }}"
+    connection_login: "{{ operator_login }}"
+    connection_through_tunnel: true

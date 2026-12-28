@@ -1,0 +1,2 @@
+# Only declares the group. The servers themselves are listed in the config repo.
+servers: {}

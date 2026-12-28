@@ -1,0 +1,31 @@
+- name: Create the folder for the journal's settings
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Choose how long logs are kept
+  ansible.builtin.template:
+    src: journald.conf.j2
+    dest: /etc/systemd/journald.conf.d/90-vps-builder.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the journal
+
+- name: Remove rsyslog, which keeps a second copy with its own limits
+  ansible.builtin.apt:
+    name: rsyslog
+    state: absent
+    purge: true
+
+- name: Delete the copies it left, because nothing would remove them after 30 days
+  ansible.builtin.file:
+    path: /var/log/{{ item }}
+    state: absent
+  loop:
+    - syslog
+    - auth.log
+    - kern.log

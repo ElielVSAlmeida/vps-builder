@@ -1,0 +1,16 @@
+argument_specs:
+  main:
+    short_description: Daily security updates, with restarts only at night (H2)
+    options:
+      updates_time_zone:
+        type: str
+        required: true
+        description: Zone for the times below, such as Europe/Lisbon.
+      updates_install_time:
+        type: str
+        default: "02:00"
+        description: When updates start to install. Up to 30 minutes are added at random.
+      updates_reboot_time:
+        type: str
+        default: "04:00"
+        description: When the server restarts, if an update needs it. Must be before 05:00.

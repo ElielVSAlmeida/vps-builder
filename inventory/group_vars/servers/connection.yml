@@ -1,0 +1,18 @@
+# How to reach a server: through the tunnel, unless the connection role found that
+# it does not answer. Never set ansible_host or ansible_user with set_fact: that
+# would win over the vars of a task, and ssh_lockdown would test the wrong address.
+ansible_host: "{{ connection_address | default(wireguard_address) }}"
+ansible_user: "{{ connection_login | default(operator_login) }}"
+
+# With several people in the config, each one sets VPS_LOGIN to their own name.
+operator_login: "{{ lookup('ansible.builtin.env', 'VPS_LOGIN') | default(people[0].name, true) }}"
+
+# HostKeyAlias: the same name for both addresses means the tunnel must show the host
+# key that was seen on the public address.
+# ServerAlive: give up on a dead connection after 30 seconds instead of never. A
+# restarted tunnel can take 15 to answer again.
+ansible_ssh_extra_args: >-
+  -o HostKeyAlias={{ inventory_hostname }}
+  -o StrictHostKeyChecking=accept-new
+  -o ServerAliveInterval=10
+  -o ServerAliveCountMax=3

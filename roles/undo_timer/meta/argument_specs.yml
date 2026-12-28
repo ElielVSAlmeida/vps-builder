@@ -1,0 +1,8 @@
+argument_specs:
+  main:
+    short_description: Installs a timer that opens public SSH again when a run does not finish (A4)
+    options:
+      undo_timer_delay:
+        type: str
+        default: 5min
+        description: How long a run has to prove that logging in still works, as a systemd time.

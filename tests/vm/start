@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Starts a throwaway Ubuntu 26.04 machine that looks like a freshly rented VPS.
-# Everything it creates, including its SSH key, stays in .test-vm/ (S9).
-# Example: tests/vm/start && ssh -F .test-vm/ssh_config test-vm
+# Starts two throwaway Ubuntu 26.04 machines that share a network:
+#   web1     looks like a freshly rented VPS, at 192.0.2.10 and 2001:db8::10
+#   outside  is the internet, and also alice's laptop with its WireGuard tunnel
+# Everything they need, including keys, is made here and stays in .test-vm/ (S9).
+# Example: tests/vm/start && ssh -F .test-vm/ssh_config outside
 set -euo pipefail
 
 # To upgrade: use a newer dated folder and the matching line of its SHA256SUMS.
 release=20261212
 sha256=3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0
-ssh_port=2222
-boot_timeout=900 # seconds; without KVM the processor is emulated and slow
+ssh_port=2222        # on this computer; leads to outside
+boot_timeout=900     # seconds; without KVM the processor is emulated and slow
 
 cd "$(dirname "$0")/../.."
-vm=.test-vm
+vm=$PWD/.test-vm
 image=$vm/ubuntu-26.04-$release.img
 
 fetch_image() {
@@ -22,69 +24,95 @@ fetch_image() {
     mv "$image.part" "$image"
 }
 
-make_disk() {
-    rm -f "$vm/disk.qcow2"
-    qemu-img create -q -f qcow2 -b "$(basename "$image")" -F qcow2 "$vm/disk.qcow2" 40G
+remove_old_machines() {
+    find "$vm" -mindepth 1 -maxdepth 1 ! -name 'ubuntu-*.img' -exec rm -rf {} +
 }
 
-make_ssh_access() {
-    rm -f "$vm/key" "$vm/key.pub" "$vm/known_hosts"
-    ssh-keygen -q -t ed25519 -N "" -C test-vm -f "$vm/key"
+# web1 has no forwarded port: like a real server, it is only reached over the network.
+write_ssh_config() {
     cat >"$vm/ssh_config" <<CONFIG
-Host test-vm
+Host outside
     HostName 127.0.0.1
     Port $ssh_port
     User ubuntu
-    IdentityFile $PWD/$vm/key
+    IdentityFile $vm/key
+
+Host 192.0.2.10 2001:db8::10 10.90.0.1
+    ProxyJump outside
+    IdentityFile $vm/key
+    IdentityFile $vm/alice-laptop
+
+Host *
     IdentitiesOnly yes
-    UserKnownHostsFile $PWD/$vm/known_hosts
+    UserKnownHostsFile $vm/known_hosts
     StrictHostKeyChecking accept-new
     ConnectTimeout 10
+    ServerAliveInterval 5
+    ServerAliveCountMax 3
+    LogLevel ERROR
 CONFIG
 }
 
 # cloud-init reads its first-boot settings from a disk labelled "cidata".
-make_seed() {
-    mkdir -p "$vm/seed"
-    printf 'instance-id: test-vm\nlocal-hostname: test-vm\n' >"$vm/seed/meta-data"
+# Example: make_disks web1 10
+make_disks() {
+    local dir=$vm/$1
+    mkdir -p "$dir/seed"
+    printf 'instance-id: %s\nlocal-hostname: %s\n' "$1" "$1" >"$dir/seed/meta-data"
     printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$(cat "$vm/key.pub")" \
-        >"$vm/seed/user-data"
-    xorriso -as mkisofs -quiet -V cidata -J -r -o "$vm/seed.iso" "$vm/seed" 2>/dev/null
+        >"$dir/seed/user-data"
+    cat >"$dir/seed/network-config" <<NETWORK
+version: 2
+ethernets:
+  internet: {match: {macaddress: "52:54:00:00:01:$2"}, dhcp4: true}
+  shared: {match: {macaddress: "52:54:00:00:02:$2"}, addresses: [192.0.2.$2/24, "2001:db8::$2/64"]}
+NETWORK
+    [[ $1 != outside ]] || cat "$vm/outside-tunnel.yml" >>"$dir/seed/network-config"
+    xorriso -as mkisofs -quiet -V cidata -J -r -o "$dir/seed.iso" "$dir/seed" 2>/dev/null
+    qemu-img create -q -f qcow2 -b "$image" -F qcow2 "$dir/disk.qcow2" 40G
 }
 
+# Example: boot web1 10 2048 "" server=on
+# cache=unsafe: faster, and losing a throwaway disk in a power cut does not matter.
 boot() {
-    local accel=kvm
-    if [[ ! -w /dev/kvm ]]; then
-        accel=tcg
-        echo "no access to /dev/kvm: emulating the processor, so expect about 7 minutes" >&2
-    fi
-    qemu-system-x86_64 -name test-vm -machine q35 -accel "$accel" \
-        -cpu max -smp 2 -m 2048 \
-        -drive "file=$vm/disk.qcow2,if=virtio" \
-        -drive "file=$vm/seed.iso,if=virtio,format=raw,readonly=on" \
-        -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$ssh_port-:22" \
-        -display none -serial "file:$vm/console.log" \
-        -pidfile "$vm/pid" -daemonize
+    local dir=$vm/$1 accel=kvm
+    [[ -w /dev/kvm ]] || accel=tcg
+    qemu-system-x86_64 -name "test-$1" -machine q35 -accel "$accel" -cpu max -smp 2 -m "$3" \
+        -drive "file=$dir/disk.qcow2,if=virtio,cache=unsafe" \
+        -drive "file=$dir/seed.iso,if=virtio,format=raw,readonly=on" \
+        -nic "user,model=virtio-net-pci,mac=52:54:00:00:01:$2$4" \
+        -netdev "stream,id=shared,$5,addr.type=unix,addr.path=$vm/shared.sock" \
+        -device "virtio-net-pci,netdev=shared,mac=52:54:00:00:02:$2" \
+        -monitor "unix:$dir/monitor,server=on,wait=off" \
+        -display none -serial "file:$dir/console.log" -pidfile "$dir/pid" -daemonize
 }
 
+# Example: wait_for_first_boot 192.0.2.10
 wait_for_first_boot() {
-    local deadline=$((SECONDS + boot_timeout))
-    until ssh -F "$vm/ssh_config" test-vm true 2>/dev/null; do
-        if ((SECONDS > deadline)); then
-            echo "no SSH after ${boot_timeout}s; see $vm/console.log" >&2
+    until ssh -F "$vm/ssh_config" -l ubuntu "$1" true 2>/dev/null; do
+        if ((SECONDS > boot_timeout)); then
+            echo "no SSH on $1 after ${boot_timeout}s; see $vm/*/console.log" >&2
             return 1
         fi
-        sleep 3
+        sleep 1
     done
-    ssh -F "$vm/ssh_config" test-vm cloud-init status --wait
+    ssh -F "$vm/ssh_config" -l ubuntu "$1" cloud-init status --wait >/dev/null
 }
 
+[[ -w /dev/kvm ]] || echo "no access to /dev/kvm: emulating, so expect many minutes" >&2
+umask 077
 mkdir -p "$vm"
 tests/vm/stop
 fetch_image
-make_disk
-make_ssh_access
-make_seed
-boot
-wait_for_first_boot
-echo "ready after ${SECONDS}s: ssh -F $vm/ssh_config test-vm"
+remove_old_machines
+ssh-keygen -q -t ed25519 -N "" -C provider -f "$vm/key"
+uv run --locked python tests/vm/make_config.py "$vm"
+write_ssh_config
+make_disks web1 10
+make_disks outside 20
+boot web1 10 2048 "" server=on
+boot outside 20 1024 ",hostfwd=tcp:127.0.0.1:$ssh_port-:22" server=off
+wait_for_first_boot outside
+wait_for_first_boot 192.0.2.10
+tests/vm/snapshot save fresh
+echo "ready after ${SECONDS}s: ssh -F .test-vm/ssh_config outside"

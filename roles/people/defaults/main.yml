@@ -1,0 +1,2 @@
+people_accounts: "{{ people }}"
+people_login: "{{ operator_login }}"

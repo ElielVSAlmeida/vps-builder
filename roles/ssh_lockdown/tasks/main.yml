@@ -1,0 +1,21 @@
+- name: Restart SSH and the tunnel if their settings changed
+  ansible.builtin.meta: flush_handlers
+
+# A preview did not start the tunnel, so there is nothing to log in through.
+- name: Switch from public SSH to the tunnel
+  when: not ansible_check_mode
+  block:
+    - name: Prove that a new login through the tunnel works
+      ansible.builtin.include_tasks: prove_login.yml
+
+    - name: Use the tunnel from here on
+      ansible.builtin.include_role:
+        name: connection
+        tasks_from: switch_to_tunnel
+        apply: {tags: [access]}
+
+    - name: Close public SSH
+      ansible.builtin.include_tasks: close_public_ssh.yml
+
+- name: Remove the provider's way in
+  ansible.builtin.include_tasks: remove_provider_access.yml

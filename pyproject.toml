@@ -18,3 +18,7 @@ dev = [
 
 [tool.uv]
 package = false
+
+[tool.pytest.ini_options]
+# tests/repo also tests the helpers of these two folders.
+pythonpath = ["tests/vm", "verify"]

@@ -1,0 +1,19 @@
+# At every boot apport sets fs.suid_dumpable to 2, so that it can read the memory of
+# crashed programs that run as root. The baseline sets it to 0.
+# The package stays, because removing it also removes ubuntu-server.
+- name: Turn Ubuntu's crash reporter off, now and at boot
+  ansible.builtin.systemd_service:
+    name: apport.service
+    state: stopped
+    enabled: false
+    masked: true
+
+# The baseline creates this folder, which counts wrong passwords, but /run is emptied
+# at every boot. Without this, each run after a restart would report a change.
+- name: Create the folder for failed logins at boot
+  ansible.builtin.template:
+    src: faillock.conf.j2
+    dest: /etc/tmpfiles.d/vps-builder-faillock.conf
+    owner: root
+    group: root
+    mode: "0644"

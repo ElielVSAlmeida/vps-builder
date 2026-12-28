@@ -1,0 +1,22 @@
+argument_specs:
+  main:
+    short_description: The private tunnel that SSH is reached through (A1, A3)
+    options:
+      wireguard_address:
+        type: str
+        required: true
+        description: The server's address inside the tunnel.
+      wireguard_port:
+        type: int
+        required: true
+        description: UDP port that devices connect to.
+      wireguard_private_key:
+        type: str
+        required: true
+        no_log: true
+        description: The server's private key.
+      wireguard_devices:
+        type: list
+        elements: dict
+        required: true
+        description: Devices that may join, as described in the config_check role.

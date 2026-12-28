@@ -1,0 +1,12 @@
+{{ ansible_managed | comment }}
+[Interface]
+Address = {{ wireguard_address }}/24
+ListenPort = {{ wireguard_port }}
+PrivateKey = {{ wireguard_private_key }}
+{% for device in wireguard_devices %}
+
+[Peer]
+# {{ device.name }}
+PublicKey = {{ device.wireguard_public_key }}
+AllowedIPs = {{ device.wireguard_address }}/32
+{% endfor %}

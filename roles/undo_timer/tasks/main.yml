@@ -1,0 +1,16 @@
+- name: Install the units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - vps-undo.service
+    - vps-undo.timer
+  register: __undo_timer_units
+
+- name: Make systemd read them
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: __undo_timer_units is changed # noqa no-handler the timer may start before handlers run

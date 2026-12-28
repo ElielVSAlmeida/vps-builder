@@ -1,0 +1,24 @@
+# Services restart at the end of a run. When a run stops halfway, those restarts are
+# lost, and the next run finds every file already correct. It would then prove a login
+# through a tunnel that still has the old settings, and the next boot would load the
+# new ones, which nobody tried (A4).
+- name: See whether the last run stopped halfway
+  ansible.builtin.stat:
+    path: "{{ __unfinished_run_marker }}"
+  register: __unfinished_run_last
+
+- name: Repeat the restarts that it may have lost
+  ansible.builtin.debug:
+    msg: The last run did not reach its end, so every service is restarted and proven again.
+  changed_when: true
+  when: __unfinished_run_last.stat.exists
+  notify: "{{ __unfinished_run_handlers }}"
+
+- name: Mark this run as unfinished
+  ansible.builtin.file:
+    path: "{{ __unfinished_run_marker }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "0600"
+  changed_when: false # a note to the next run, not a part of how the server is set up

@@ -1,0 +1,6 @@
+# Runs near the end of the playbook, after every restart.
+- name: Mark this run as finished
+  ansible.builtin.file:
+    path: "{{ __unfinished_run_marker }}"
+    state: absent
+  changed_when: false # see main.yml

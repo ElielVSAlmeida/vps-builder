@@ -1,0 +1,12 @@
+argument_specs:
+  main:
+    short_description: Keeps login, sudo and firewall logs for 30 days in the systemd journal (H5)
+    options:
+      logs_days:
+        type: int
+        default: 30
+        description: How long to keep logs.
+      logs_max_size:
+        type: str
+        default: 1G
+        description: Most disk space logs may use. When full, the oldest go first.

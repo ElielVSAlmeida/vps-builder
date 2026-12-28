@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Installs the pinned tools into .tools/. Used by README.md and CI.
+# To upgrade one: change its version and checksum, using the checksums file of
+# the new release (for age: the digest GitHub shows next to the download).
+set -euo pipefail
+
+betterleaks=2.0.3
+betterleaks_sha256=08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac
+sops=3.13.3
+sops_sha256=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+age=1.4.0
+age_sha256=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+
+tools=$(cd "$(dirname "$0")/.." && pwd)/.tools
+download=$(mktemp -d)
+trap 'rm -rf "$download"' EXIT
+
+# Example: fetch getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 "$sha256" sops
+fetch() {
+    curl -fsSL --max-time 120 -o "$download/$3" "https://github.com/$1"
+    echo "$2  $download/$3" | sha256sum --check --quiet
+}
+
+fetch "betterleaks/betterleaks/releases/download/v$betterleaks/betterleaks_${betterleaks}_linux_x64.tar.gz" \
+    "$betterleaks_sha256" betterleaks.tar.gz
+fetch "getsops/sops/releases/download/v$sops/sops-v$sops.linux.amd64" "$sops_sha256" sops
+fetch "FiloSottile/age/releases/download/v$age/age-v$age-linux-amd64.tar.gz" "$age_sha256" age.tar.gz
+
+mkdir -p "$tools"
+tar -xzf "$download/betterleaks.tar.gz" -C "$tools" betterleaks
+tar -xzf "$download/age.tar.gz" -C "$tools" --strip-components=1 age/age age/age-keygen
+install -m 0755 "$download/sops" "$tools/sops"
+
+"$tools/betterleaks" version
+"$tools/sops" --version --disable-version-check
+"$tools/age" --version

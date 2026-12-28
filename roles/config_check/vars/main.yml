@@ -1,0 +1,20 @@
+# Every device of every person, in one list.
+__config_check_devices: "{{ people | map(attribute='devices') | flatten }}"
+
+# Two devices with the same tunnel address or key would silently disconnect each other,
+# and a shared SSH key could not be taken away from one device only.
+__config_check_unique:
+  # Without the comment at the end, which is not part of the key.
+  ssh_key: >-
+    {{ __config_check_devices | map(attribute='ssh_key')
+       | map('regex_replace', '^(\S+\s+\S+).*$', '\1') }}
+  wireguard_address: >-
+    {{ [wireguard_address] + __config_check_devices | map(attribute='wireguard_address') }}
+  wireguard_public_key: "{{ __config_check_devices | map(attribute='wireguard_public_key') }}"
+  people name: "{{ people | map(attribute='name') }}"
+
+__config_check_ssh_key: '^(ssh-ed25519|ecdsa-sha2-\S+|sk-\S+|ssh-rsa) AAAA\S+'
+__config_check_wireguard_key: '^[A-Za-z0-9+/]{43}=$'
+# SHA-512 from openssl passwd -6, or yescrypt from mkpasswd, which Ubuntu itself uses.
+__config_check_password_hash: >-
+  ^(\$6\$(rounds=[0-9]+\$)?[^$\s]{1,16}\$[./A-Za-z0-9]{86}|\$y\$[^$\s]+\$[^$\s]+\$[./A-Za-z0-9]{43})$

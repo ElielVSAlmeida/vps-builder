@@ -1,0 +1,14 @@
+# Shared by bin/apply and bin/verify, which source it with the config folder.
+# shellcheck shell=bash
+project=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+if [[ ! -e $1/inventory.yml ]]; then
+    echo "no inventory.yml in '$1': expected the folder of your private config repo" >&2
+    exit 2
+fi
+config=$(realpath "$1")
+
+export PATH="$project/.tools:$PATH"
+export ANSIBLE_CONFIG="$project/ansible.cfg"
+# The first one holds this tool's own settings, so the config repo stays small.
+export ANSIBLE_INVENTORY="$project/inventory,$config/inventory.yml"

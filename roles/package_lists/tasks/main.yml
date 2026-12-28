@@ -1,0 +1,7 @@
+- name: Download the package lists
+  ansible.builtin.apt:
+    update_cache: true
+  # Knowing about new packages does not change how the server is set up (H1). A
+  # preview needs it too: without the lists, it cannot tell which packages exist.
+  changed_when: false
+  check_mode: false

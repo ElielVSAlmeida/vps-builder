@@ -1,0 +1,8 @@
+{{ ansible_managed | comment }}
+[Journal]
+Storage=persistent
+MaxRetentionSec={{ logs_days }}day
+SystemMaxUse={{ logs_max_size }}
+# Old logs are deleted one file at a time, so a file must not cover many days.
+MaxFileSec=1day
+ForwardToSyslog=no
