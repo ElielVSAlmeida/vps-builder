@@ -24,16 +24,16 @@ jobs:
         run: tools/install
       - name: Scan the whole history for secrets (S8)
         run: .githooks/scan-history
-      - name: Test the repo itself (S5, S7, S8, S9)
-        run: uv run --locked pytest tests/repo
       - name: Install the Ansible collections
         run: uv run --locked ansible-galaxy collection install --no-deps -r requirements.yml
+      - name: Test the repo itself (S5, S7, S8, S9)
+        run: uv run --locked pytest tests/repo
       - name: Lint Ansible
         run: uv run --locked ansible-lint --offline
 
   server:
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 90 # takes about 50 on a laptop
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
