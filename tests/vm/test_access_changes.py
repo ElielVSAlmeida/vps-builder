@@ -133,3 +133,19 @@ def test_A5_sudo_password_can_be_changed_in_one_run() -> None:
     old = (bench.BENCH / "sudo-password").read_text()
     refused = bench.ssh(bench.TUNNEL, use_sudo.format(old), "alice", "alice-laptop")
     assert refused.returncode != 0, "the old password still works"
+
+
+def carol_replaces_bob(everyone: dict[str, Any]) -> None:
+    everyone["people"][1]["name"] = "carol"
+
+
+@pytest.mark.usefixtures("installed_server")
+def test_H1_new_person_gets_a_private_home_folder(tmp_path: Path) -> None:
+    config = bench.config_with(tmp_path, EVERYONE, carol_replaces_bob)
+    password = (bench.BENCH / "sudo-password").read_text()
+    hashes = {name: make_config.password_hash(password) for name in ("alice", "carol")}
+    new = ("-e", json.dumps({"people_password_hashes": hashes}))
+    result = bench.apply(*ONLY_ACCESS, *new, config=config)
+    assert result.returncode == 0, result.stdout[-3000:]
+    assert can_log_in("carol", "bob-laptop")
+    assert bench.as_root("stat --format=%a /home/carol").strip() == "700"

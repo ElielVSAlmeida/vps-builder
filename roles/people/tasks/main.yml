@@ -25,6 +25,18 @@
     label: "{{ item.name }}"
   no_log: true
 
+# After hardening, new home folders would be readable by the group of their owner.
+- name: Let only the owner into each home folder (H1)
+  ansible.builtin.file:
+    path: /home/{{ item.name }}
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0700"
+  loop: "{{ people_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
 - name: Create the SSH folders
   ansible.builtin.file:
     path: /home/{{ item.name }}/.ssh
