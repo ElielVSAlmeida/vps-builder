@@ -47,6 +47,8 @@ Host *
     UserKnownHostsFile $vm/known_hosts
     StrictHostKeyChecking accept-new
     ConnectTimeout 10
+    ServerAliveInterval 5
+    ServerAliveCountMax 3
     LogLevel ERROR
 CONFIG
 }
