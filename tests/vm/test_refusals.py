@@ -86,6 +86,13 @@ def shared_wireguard_key(everyone: dict[str, Any]) -> None:
     ]
 
 
+def shared_ssh_key(everyone: dict[str, Any]) -> None:
+    """The comment at the end of a key is not part of it, so it must not hide this."""
+    alice, bob = everyone["people"]
+    key = " ".join(alice["devices"][0]["ssh_key"].split()[:2])
+    bob["devices"][0]["ssh_key"] = f"{key} another-comment"
+
+
 def example_key_left_in(everyone: dict[str, Any]) -> None:
     everyone["people"][0]["devices"][0]["ssh_key"] = "SSH_PUBLIC_KEY"
 
@@ -117,6 +124,7 @@ SERVER = "host_vars/web1/main.yml"
         pytest.param(
             EVERYONE, shared_wireguard_key, "wireguard_public_key", id="A3_same_key"
         ),
+        pytest.param(EVERYONE, shared_ssh_key, "same ssh_key", id="A3_same_ssh_key"),
         pytest.param(EVERYONE, example_key_left_in, "SSH_PUBLIC_KEY", id="A3_example"),
         pytest.param(EVERYONE, person_without_password, "carol", id="A5_no_password"),
         pytest.param(
