@@ -1,0 +1,19 @@
+#!/bin/sh
+# For programs that only read variables: turns every secret file into one, so
+# /run/secrets/mail_password becomes $MAIL_PASSWORD. Then it starts the program.
+# "docker inspect" does not show these, unlike variables in a Compose file.
+set -eu
+
+for file in /run/secrets/*; do
+    [ -f "$file" ] || continue
+    name=$(basename "$file" | tr '[:lower:]' '[:upper:]')
+    export "$name=$(cat "$file")"
+done
+
+# Put together whatever else your program expects. The user is always "app".
+if [ -n "${POSTGRES_PASSWORD:-}" ]; then
+    export DATABASE_URL="postgres://app:$POSTGRES_PASSWORD@postgres:5432/app"
+fi
+
+# exec, so that the program itself is told to stop, and not this script.
+exec "$@"
