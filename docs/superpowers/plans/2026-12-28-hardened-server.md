@@ -21,7 +21,7 @@
 
 ## Names used everywhere
 
-Config repo: `people` (list of `name`, `devices`), each device `name`, `ssh_key`, `wireguard_key`, `wireguard_address`. Per server: `public_ipv4`, `public_ipv6`, `provider_user`, `time_zone`, `wireguard_address`. Encrypted: `wireguard_private_key`, `people_password_hashes`.
+Config repo: `people` (list of `name`, `devices`), each device `name`, `ssh_key`, `wireguard_public_key`, `wireguard_address`. Per server: `public_ipv4`, `public_ipv6`, `provider_user`, `time_zone`, `wireguard_address`. Encrypted: `wireguard_private_key`, `people_password_hashes`.
 
 Role order in `playbooks/site.yml`: `guard`, `connection`, `undo_timer`, `people`, `devsec.hardening.os_hardening`, `devsec.hardening.ssh_hardening`, `wireguard`, `firewall`, `ssh_lockdown`, `updates`, `logs`. Tag `access` covers everything except dev-sec, `updates` and `logs`.
 

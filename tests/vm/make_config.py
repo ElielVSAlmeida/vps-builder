@@ -61,7 +61,7 @@ def device(bench: Path, person: str, name: str, number: int) -> Settings:
     return {
         "name": name,
         "ssh_key": new_ssh_key(bench / f"{person}-{name}"),
-        "wireguard_key": key.public,
+        "wireguard_public_key": key.public,
         "wireguard_address": f"10.90.0.{number}",
     }
 

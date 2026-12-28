@@ -27,10 +27,10 @@
   ansible.builtin.assert:
     that:
       - item.ssh_key is match(__config_check_ssh_key)
-      - item.wireguard_key is match(__config_check_wireguard_key)
+      - item.wireguard_public_key is match(__config_check_wireguard_key)
     fail_msg: >-
-      Device '{{ item.name }}' has ssh_key '{{ item.ssh_key }}' and wireguard_key
-      '{{ item.wireguard_key }}'. Expected an SSH public key, which starts with a type such as
+      Device '{{ item.name }}' has ssh_key '{{ item.ssh_key }}' and wireguard_public_key
+      '{{ item.wireguard_public_key }}'. Expected an SSH public key, which starts with a type such as
       ssh-ed25519, and a WireGuard public key, which is 44 characters long.
     quiet: true
   loop: "{{ __config_check_devices }}"

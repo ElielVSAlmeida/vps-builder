@@ -1,14 +1,11 @@
 """S9: people copy examples/config, so it must have the settings the tests prove."""
 
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 from conftest import PROJECT
-
-sys.path.append(str(PROJECT / "tests" / "vm"))
 
 import make_config
 

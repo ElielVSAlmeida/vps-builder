@@ -5,5 +5,5 @@ people:
     devices:
       - name: laptop
         ssh_key: SSH_PUBLIC_KEY
-        wireguard_key: WIREGUARD_PUBLIC_KEY
+        wireguard_public_key: WIREGUARD_PUBLIC_KEY
         wireguard_address: 10.90.0.2

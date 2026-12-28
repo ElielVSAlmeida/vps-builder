@@ -49,7 +49,7 @@ Where the values come from:
 | Value | Command |
 |---|---|
 | `ssh_key` | `ssh-keygen -t ed25519`, then copy the `.pub` file |
-| `wireguard_key` of a device | `wg genkey \| tee laptop.key \| wg pubkey` prints it. `laptop.key` stays on the device |
+| `wireguard_public_key` of a device | `wg genkey \| tee laptop.key \| wg pubkey` prints it. `laptop.key` stays on the device |
 | `wireguard_private_key` of the server | `wg genkey`. Note its public key too: `echo KEY \| wg pubkey` |
 | `people_password_hashes` | `openssl passwd -6`, which asks for a password. Use a long one from a password manager: it is for `sudo` and the web console |
 

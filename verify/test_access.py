@@ -59,7 +59,7 @@ def test_A3_only_devices_in_the_config_can_join_the_tunnel(
     lines = server.as_root("wg show wg0 allowed-ips").splitlines()
     found = {tuple(line.split("\t")) for line in lines}
     assert found == {
-        (device["wireguard_key"], f"{device['wireguard_address']}/32")
+        (device["wireguard_public_key"], f"{device['wireguard_address']}/32")
         for device in devices(settings)
     }
 

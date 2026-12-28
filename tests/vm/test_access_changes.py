@@ -47,7 +47,7 @@ def wrong_laptop_key(everyone: dict[str, Any]) -> None:
     """A real key, but not the one this laptop has: its tunnel stops working."""
     alice = everyone["people"][0]
     laptop, phone = alice["devices"]
-    laptop["wireguard_key"] = phone["wireguard_key"]
+    laptop["wireguard_public_key"] = phone["wireguard_public_key"]
     alice["devices"] = [laptop]
 
 

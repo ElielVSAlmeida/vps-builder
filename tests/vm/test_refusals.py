@@ -81,7 +81,9 @@ def shared_tunnel_address(everyone: dict[str, Any]) -> None:
 
 def shared_wireguard_key(everyone: dict[str, Any]) -> None:
     alice, bob = everyone["people"]
-    bob["devices"][0]["wireguard_key"] = alice["devices"][0]["wireguard_key"]
+    bob["devices"][0]["wireguard_public_key"] = alice["devices"][0][
+        "wireguard_public_key"
+    ]
 
 
 def example_key_left_in(everyone: dict[str, Any]) -> None:
@@ -112,7 +114,9 @@ SERVER = "host_vars/web1/main.yml"
         pytest.param(
             EVERYONE, shared_tunnel_address, "10.90.0.2", id="A3_same_address"
         ),
-        pytest.param(EVERYONE, shared_wireguard_key, "wireguard_key", id="A3_same_key"),
+        pytest.param(
+            EVERYONE, shared_wireguard_key, "wireguard_public_key", id="A3_same_key"
+        ),
         pytest.param(EVERYONE, example_key_left_in, "SSH_PUBLIC_KEY", id="A3_example"),
         pytest.param(EVERYONE, person_without_password, "carol", id="A5_no_password"),
         pytest.param(

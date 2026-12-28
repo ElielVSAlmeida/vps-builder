@@ -7,6 +7,6 @@ PrivateKey = {{ wireguard_private_key }}
 
 [Peer]
 # {{ device.name }}
-PublicKey = {{ device.wireguard_key }}
+PublicKey = {{ device.wireguard_public_key }}
 AllowedIPs = {{ device.wireguard_address }}/32
 {% endfor %}

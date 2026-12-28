@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import fake_leaks
+import make_config
 import pytest
 from conftest import PROJECT
 
@@ -47,3 +48,12 @@ def test_S1_secret_in_another_file_is_reported(config_repo: Path) -> None:
     result = run(config_repo, "./check-secrets")
     assert result.returncode != 0
     assert "leaks found: 1" in result.stdout + result.stderr
+
+
+def test_S1_config_with_real_keys_is_accepted(tmp_path: Path) -> None:
+    """Public keys look a lot like secrets, and the example only has placeholders."""
+    make_config.build(tmp_path)
+    config = tmp_path / "config"
+    shutil.copy(PROJECT / "examples" / "config" / "check-secrets", config)
+    result = run(config, "./check-secrets")
+    assert result.returncode == 0, result.stdout + result.stderr

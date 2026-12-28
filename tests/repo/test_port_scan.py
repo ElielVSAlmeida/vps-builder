@@ -2,13 +2,9 @@
 
 import asyncio
 import socket
-import sys
 from collections.abc import Iterator
 
 import pytest
-from conftest import PROJECT
-
-sys.path.append(str(PROJECT / "verify"))
 
 import port_scan
 
