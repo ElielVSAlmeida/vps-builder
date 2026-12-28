@@ -1,0 +1,6 @@
+{{ ansible_managed | comment }}
+# The empty line removes Ubuntu's own time, which can be during the day.
+[Timer]
+OnCalendar=
+OnCalendar=*-*-* {{ item.time }}
+RandomizedDelaySec=30m

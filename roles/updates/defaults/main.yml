@@ -1,0 +1,3 @@
+updates_time_zone: "{{ time_zone }}"
+updates_install_time: "02:00"
+updates_reboot_time: "04:00"
