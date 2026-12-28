@@ -37,6 +37,12 @@ def test_H1_passwords_of_people_do_not_expire(
         assert shadow[4] in ("", "99999"), "an expired password also blocks key logins"
 
 
+def test_H1_home_folders_are_private(server: Server, settings: dict[str, Any]) -> None:
+    for person in settings["people"]:
+        folder = f"/home/{person['name']}"
+        assert server.as_root(f"stat --format=%a {folder}") == "700", folder
+
+
 def test_H2_time_zone_is_the_one_in_the_config(
     server: Server, settings: dict[str, Any]
 ) -> None:

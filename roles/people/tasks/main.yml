@@ -49,3 +49,9 @@
 
 - name: Remove people who left the config
   ansible.builtin.include_tasks: remove.yml
+
+# server_check read this list before the accounts existed, and devsec.hardening uses
+# the list it finds. Without this, the first run would not harden the new accounts.
+- name: Read the accounts that exist now
+  ansible.builtin.getent:
+    database: passwd
