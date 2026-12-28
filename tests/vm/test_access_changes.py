@@ -3,11 +3,13 @@
 Needs the test machines: tests/vm/start
 """
 
+import json
 import time
 from pathlib import Path
 from typing import Any
 
 import bench
+import make_config
 import pytest
 
 EVERYONE = "group_vars/all.yml"
@@ -99,3 +101,35 @@ def test_A2_other_keys_in_the_agent_do_not_block_the_login() -> None:
     config = ("-F", str(bench.BENCH / "ssh_config"))
     login = bench.run("ssh", *keys, *config, "-l", "alice", bench.TUNNEL, "true")
     assert login.returncode == 0, login.stderr
+
+
+def new_key_for_the_laptop(everyone: dict[str, Any]) -> None:
+    """What happens when alice types the key of a new laptop, but still uses the old one."""
+    laptop, _phone = everyone["people"][0]["devices"]
+    laptop["ssh_key"] = (bench.BENCH / "key.pub").read_text().rsplit(" ", 1)[0]
+
+
+@pytest.mark.usefixtures("installed_server")
+def test_A4_removing_the_key_in_use_is_refused(tmp_path: Path) -> None:
+    config = bench.config_with(tmp_path, EVERYONE, new_key_for_the_laptop)
+    result = bench.apply(*ONLY_ACCESS, config=config)
+    assert result.returncode != 0
+    assert "The key you are logged in with is not in the config" in result.stdout
+    assert can_log_in("alice", "alice-laptop"), "locked out"
+
+
+@pytest.mark.usefixtures("installed_server")
+def test_A5_sudo_password_can_be_changed_in_one_run() -> None:
+    hashes = {name: make_config.password_hash("new-one") for name in ("alice", "bob")}
+    new = ("-e", json.dumps({"people_password_hashes": hashes}))
+    result = bench.apply(*ONLY_ACCESS, *new)
+    assert result.returncode == 0, result.stdout[-3000:]
+
+    use_sudo = "echo {} | sudo -S -p '' id -u"
+    accepted = bench.ssh(
+        bench.TUNNEL, use_sudo.format("new-one"), "alice", "alice-laptop"
+    )
+    assert accepted.stdout.strip() == "0", accepted.stderr
+    old = (bench.BENCH / "sudo-password").read_text()
+    refused = bench.ssh(bench.TUNNEL, use_sudo.format(old), "alice", "alice-laptop")
+    assert refused.returncode != 0, "the old password still works"
