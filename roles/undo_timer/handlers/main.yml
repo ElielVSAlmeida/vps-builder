@@ -1,0 +1,11 @@
+# This role comes first in the playbook, and handlers run in that order. So the
+# timer is already running when SSH or WireGuard restarts with new settings.
+# ssh_lockdown stops it after a new login works.
+- name: Start the undo timer
+  ansible.builtin.systemd_service:
+    name: vps-undo.timer
+    state: restarted
+    enabled: true
+  listen:
+    - Restart sshd # sent by devsec.hardening.ssh_hardening
+    - Restart WireGuard

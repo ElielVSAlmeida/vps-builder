@@ -1,0 +1,8 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Open public SSH again because the last change was not confirmed
+After=ufw.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ufw allow 22/tcp

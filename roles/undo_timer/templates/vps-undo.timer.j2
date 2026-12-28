@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Wait for proof that logging in through the tunnel still works
+
+# While the timer is enabled it also starts at boot, so a restart cannot cancel it.
+[Timer]
+OnActiveSec={{ undo_timer_delay }}
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
