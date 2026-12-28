@@ -1,0 +1,42 @@
+- name: Install ufw
+  ansible.builtin.apt:
+    name: ufw
+
+- name: Keep public SSH open while this run depends on it
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+  when: firewall_keep_public_ssh
+
+- name: Allow SSH inside the tunnel (A1)
+  community.general.ufw:
+    rule: allow
+    interface_in: wg0
+    port: "22"
+    proto: tcp
+
+- name: Allow web traffic and the tunnel itself
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+  loop:
+    - {port: "80", proto: tcp}
+    - {port: "443", proto: tcp}
+    - {port: "{{ firewall_wireguard_port }}", proto: udp}
+  loop_control:
+    label: "{{ item.port }}/{{ item.proto }}"
+
+- name: Deny everything else that comes in
+  community.general.ufw:
+    default: deny
+    direction: "{{ item }}"
+  loop:
+    - incoming
+    - routed
+
+- name: Turn the firewall on, now and at boot
+  community.general.ufw:
+    state: enabled
+    logging: low

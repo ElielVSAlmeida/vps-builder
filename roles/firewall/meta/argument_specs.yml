@@ -1,0 +1,13 @@
+argument_specs:
+  main:
+    short_description: Denies inbound traffic except web, WireGuard, and SSH inside the tunnel (N1)
+    options:
+      firewall_wireguard_port:
+        type: int
+        required: true
+        description: UDP port of the tunnel.
+      firewall_keep_public_ssh:
+        type: bool
+        required: true
+        description: >-
+          Whether this run is using public SSH. If so, it stays open until ssh_lockdown closes it.
