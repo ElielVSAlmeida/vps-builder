@@ -1,0 +1,18 @@
+- name: Create root's folder for Docker's settings
+  ansible.builtin.file:
+    path: /root/.docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# The whole file, also without any login, so that a token that left the config repo leaves
+# the server too. docker_login would keep old ones.
+- name: Write the logins for private images (S10)
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: /root/.docker/config.json
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true

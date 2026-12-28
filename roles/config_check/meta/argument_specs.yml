@@ -63,3 +63,22 @@ argument_specs:
         required: true
         no_log: true
         description: The hash of each person's sudo password, by login name.
+      registry_logins:
+        type: list
+        elements: dict
+        required: true
+        description: Logins for private images (S10), encrypted in the config repo. Empty if left out.
+        options:
+          registry:
+            type: str
+            required: true
+            description: Its name as in an image, such as ghcr.io.
+          user:
+            type: str
+            required: true
+            description: The account that can only read images (D12).
+          token:
+            type: str
+            required: true
+            no_log: true
+            description: A token of that account.

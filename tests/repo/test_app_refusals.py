@@ -26,6 +26,7 @@ SECRETS = "apps/web1/blog.sops.yml"
 SERVER = "host_vars/web1/main.yml"
 CONNECTED = "TASK [connection : "
 TOO_SHORT = token_hex(8)
+WRONG_KIND = "github_pat_" + token_hex(20)
 
 type Settings = dict[str, Any]
 type Change = Callable[[Settings], Any]
@@ -38,6 +39,10 @@ class Mistake:
     file: str
     change: Change
     named: tuple[str, ...]
+
+
+def login(registry: str = "ghcr.io", token: str = "ghp_" + token_hex(18)) -> Settings:
+    return {"registry": registry, "user": "image-reader", "token": token}
 
 
 def expired_certificate() -> str:
@@ -144,6 +149,26 @@ MISTAKES = {
     "D8_unknown_mode": Mistake(
         SERVER, lambda server: server.update(web_mode="open"), ("open", "direct")
     ),
+    "S10_not_a_name": Mistake(
+        SERVER,
+        lambda server: server.update(registry_logins=[login("https://ghcr.io")]),
+        ("registry_logins", "'https://ghcr.io'"),
+    ),
+    "S10_two_logins": Mistake(
+        SERVER,
+        lambda server: server.update(registry_logins=[login(), login()]),
+        ("registry_logins", "ghcr.io, ghcr.io"),
+    ),
+    "S10_example_left_in": Mistake(
+        SERVER,
+        lambda server: server.update(registry_logins=[login(token="TOKEN")]),
+        ("token for ghcr.io",),
+    ),
+    "S10_token_that_github_refuses": Mistake(
+        SERVER,
+        lambda server: server.update(registry_logins=[login(token=WRONG_KIND)]),
+        ("token for ghcr.io", "classic"),
+    ),
 }
 
 
@@ -218,6 +243,10 @@ def test_C4_mistake_in_an_app_file_is_refused(
 
 def test_S2_a_weak_password_is_not_printed(answers: dict[str, str]) -> None:
     assert TOO_SHORT not in answers["S2_weak_password"]
+
+
+def test_S10_a_wrong_token_is_not_printed(answers: dict[str, str]) -> None:
+    assert WRONG_KIND not in answers["S10_token_that_github_refuses"]
 
 
 def test_C4_the_config_without_a_mistake_is_accepted(repo: ConfigRepo) -> None:

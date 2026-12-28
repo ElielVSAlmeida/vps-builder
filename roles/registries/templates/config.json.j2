@@ -1,0 +1,7 @@
+{
+  "auths": {
+{% for login in registries_logins | sort(attribute='registry') %}
+    {{ login.registry | to_json }}: {"auth": {{ (login.user ~ ':' ~ login.token) | b64encode | to_json }}}{{ '' if loop.last else ',' }}
+{% endfor %}
+  }
+}

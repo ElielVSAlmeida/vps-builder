@@ -18,3 +18,9 @@ __config_check_wireguard_key: '^[A-Za-z0-9+/]{43}=$'
 # SHA-512 from openssl passwd -6, or yescrypt from mkpasswd, which Ubuntu itself uses.
 __config_check_password_hash: >-
   ^(\$6\$(rounds=[0-9]+\$)?[^$\s]{1,16}\$[./A-Za-z0-9]{86}|\$y\$[^$\s]+\$[^$\s]+\$[./A-Za-z0-9]{43})$
+
+__config_check_registries: "{{ registry_logins | map(attribute='registry') }}"
+__config_check_tokens: "{{ registry_logins | items2dict(key_name='registry', value_name='token') }}"
+__config_check_registry: '^[a-z0-9][a-z0-9.-]*(:[0-9]+)?$'
+__config_check_token: '^\S{20,}$'
+__config_check_github_token: '^ghp_[A-Za-z0-9]{16,}$'

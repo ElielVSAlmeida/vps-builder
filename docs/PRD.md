@@ -157,6 +157,7 @@ Each app is its own Docker Compose project. Caddy joins a separate network for e
 | S7 | The tool repo is always safe to make public: no secrets (even encrypted), server addresses, domains, or personal emails, in files or commit details | A planted fake secret is blocked before the commit |
 | S8 | CI scans the tool repo's full history on every change, and its logs never print server details or secrets | Test with a planted value |
 | S9 | Examples and tests use only made-up values, with keys generated during the test | Review and secret scan |
+| S10 | App images stay private; the server's login for them can only read images (D12), and only root on the server can read that login | File rights; ask GitHub what the token may do; download from a private test registry |
 
 S7 blocks a secret before the commit because once it is in the history, deleting the file does not remove it. S8 covers CI logs because GitHub makes them visible to everyone when a repo goes public [13].
 

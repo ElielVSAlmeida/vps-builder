@@ -1,0 +1,23 @@
+argument_specs:
+  main:
+    short_description: Lets the server download private images, with logins only root can read (S10)
+    options:
+      registries_logins:
+        type: list
+        elements: dict
+        required: true
+        description: One login per registry. Checked by config_check before connecting.
+        options:
+          registry:
+            type: str
+            required: true
+            description: Its name as in an image, such as ghcr.io.
+          user:
+            type: str
+            required: true
+            description: The account that can only read images (D12).
+          token:
+            type: str
+            required: true
+            no_log: true
+            description: That account's token, encrypted in the config repo.

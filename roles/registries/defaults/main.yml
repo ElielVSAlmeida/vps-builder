@@ -1,0 +1,1 @@
+registries_logins: "{{ registry_logins }}"
