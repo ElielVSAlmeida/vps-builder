@@ -1,0 +1,31 @@
+- name: See whether public SSH is open
+  # The ufw module can change rules, but not list them.
+  ansible.builtin.command: ufw show added
+  register: __ssh_lockdown_rules
+  changed_when: false
+  check_mode: false
+
+- name: Close it
+  when: "'ufw allow 22/tcp' in __ssh_lockdown_rules.stdout_lines"
+  block:
+    - name: Start the undo timer first (A4)
+      ansible.builtin.systemd_service:
+        name: vps-undo.timer
+        state: restarted
+        enabled: true
+
+    - name: Remove the rule
+      community.general.ufw:
+        rule: allow
+        port: "22"
+        proto: tcp
+        delete: true
+
+    - name: Prove that a new login still works
+      ansible.builtin.include_tasks: prove_login.yml
+
+- name: Stop the undo timer
+  ansible.builtin.systemd_service:
+    name: vps-undo.timer
+    state: stopped
+    enabled: false

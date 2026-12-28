@@ -37,12 +37,12 @@
 
 - name: Keep using the public address
   ansible.builtin.set_fact:
-    ansible_host: "{{ connection_public_address }}"
+    connection_address: "{{ connection_public_address }}"
   when: __connection_tunnel is unreachable
 
 - name: Keep using the provider's account
   ansible.builtin.set_fact:
-    ansible_user: "{{ connection_provider_user }}"
+    connection_login: "{{ connection_provider_user }}"
   when:
     - __connection_tunnel is unreachable
     - __connection_public is unreachable

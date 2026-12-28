@@ -1,9 +1,11 @@
-# How to reach a server. The connection role switches to the public address when
-# the tunnel does not answer.
-ansible_host: "{{ wireguard_address }}"
+# How to reach a server: through the tunnel, unless the connection role found that
+# it does not answer. Never set ansible_host or ansible_user with set_fact: that
+# would win over the vars of a task, and ssh_lockdown would test the wrong address.
+ansible_host: "{{ connection_address | default(wireguard_address) }}"
+ansible_user: "{{ connection_login | default(operator_login) }}"
 
 # With several people in the config, each one sets VPS_LOGIN to their own name.
-ansible_user: "{{ lookup('ansible.builtin.env', 'VPS_LOGIN') | default(people[0].name, true) }}"
+operator_login: "{{ lookup('ansible.builtin.env', 'VPS_LOGIN') | default(people[0].name, true) }}"
 
 # The same name for both addresses means the tunnel must show the host key that
 # was seen on the public address.

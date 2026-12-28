@@ -1,0 +1,39 @@
+- name: Forget the open connection
+  ansible.builtin.meta: reset_connection
+
+- name: Log in through the tunnel and use sudo
+  vars:
+    ansible_host: "{{ ssh_lockdown_address }}"
+    ansible_user: "{{ ssh_lockdown_login }}"
+  block:
+    - name: Wait for a new login
+      ansible.builtin.wait_for_connection:
+        timeout: "{{ ssh_lockdown_patience }}"
+        sleep: 5
+
+    # The server says which address and account were really used. Without this, a
+    # mistake in how Ansible picks them would close public SSH on a false proof.
+    - name: Ask the server how this login came in
+      ansible.builtin.command: printenv SSH_CONNECTION USER
+      become: false
+      register: __ssh_lockdown_login
+      changed_when: false
+      failed_when: >-
+        __ssh_lockdown_login.stdout_lines | length != 2
+        or __ssh_lockdown_login.stdout_lines[0].split()[2] != ssh_lockdown_address
+        or __ssh_lockdown_login.stdout_lines[1] != ssh_lockdown_login
+
+    - name: Use sudo
+      ansible.builtin.command: id -u
+      become: true
+      register: __ssh_lockdown_sudo
+      changed_when: false
+      failed_when: __ssh_lockdown_sudo.stdout != '0'
+  rescue:
+    - name: Stop here because that did not work (A4)
+      ansible.builtin.fail:
+        msg: >-
+          Could not log in as {{ ssh_lockdown_login }} at {{ ssh_lockdown_address }}, through the
+          tunnel. Public SSH stays open, or opens again within {{ undo_timer_delay }}, for keys
+          only. Check that the tunnel is on and that its settings match the config repo, then run
+          this again. The error was: {{ ansible_failed_result.msg | default(ansible_failed_result) }}

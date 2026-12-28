@@ -1,0 +1,20 @@
+argument_specs:
+  main:
+    short_description: Closes public SSH, but only after a new login through the tunnel works (A1, A4)
+    options:
+      ssh_lockdown_address:
+        type: str
+        required: true
+        description: The server's address inside the tunnel.
+      ssh_lockdown_login:
+        type: str
+        required: true
+        description: The person running this, who must be able to log in through the tunnel.
+      ssh_lockdown_provider_user:
+        type: str
+        required: true
+        description: The provider's account, deleted at the end.
+      ssh_lockdown_patience:
+        type: int
+        default: 60
+        description: Seconds to wait for a login. A restarted tunnel can take 15 to answer.

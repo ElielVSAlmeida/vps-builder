@@ -1,0 +1,21 @@
+# The provider's account can use sudo without a password, and hardening does not change that.
+- name: Delete the provider's account (A5)
+  ansible.builtin.user:
+    name: "{{ ssh_lockdown_provider_user }}"
+    state: absent
+    remove: true
+    force: true # the first part of this run may still be logged in
+  when: ssh_lockdown_provider_user != 'root'
+
+- name: Delete the sudo rule and the root keys that came with the server (A2, A5)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/sudoers.d/90-cloud-init-users
+    - /root/.ssh/authorized_keys
+
+- name: Lock the root password (A2)
+  ansible.builtin.user:
+    name: root
+    password_lock: true
