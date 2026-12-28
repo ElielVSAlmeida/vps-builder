@@ -1,0 +1,2 @@
+web_sources_mode: "{{ web_mode }}"
+web_sources_cloudflare: "{{ cloudflare_addresses | default([]) }}"

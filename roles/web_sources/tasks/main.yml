@@ -1,0 +1,25 @@
+- name: Let in everyone
+  ansible.builtin.set_fact:
+    web_sources_allowed: ["0.0.0.0/0", "::/0"]
+  when: web_sources_mode == 'direct'
+
+- name: Let in only Cloudflare
+  when: web_sources_mode == 'cloudflare'
+  block:
+    # This computer asks, not the server. verify warns when the answer has changed.
+    - name: Ask Cloudflare for its addresses, unless the config has them
+      ansible.builtin.set_fact:
+        web_sources_allowed: >-
+          {{ web_sources_cloudflare
+             or lookup('ansible.builtin.url', 'https://www.cloudflare.com/ips-v4',
+                       'https://www.cloudflare.com/ips-v6', wantlist=True) }}
+
+    - name: Refuse an answer that is not a list of networks
+      ansible.builtin.assert:
+        that:
+          - web_sources_allowed | length > 0
+          - web_sources_allowed | reject('match', '^[0-9a-f.:]+/[0-9]{1,3}$') | length == 0
+        fail_msg: >-
+          Expected Cloudflare's networks, such as 192.0.2.0/24, but got:
+          {{ web_sources_allowed | join(' ') | truncate(200) }}
+        quiet: true

@@ -1,6 +1,8 @@
 argument_specs:
   main:
-    short_description: Denies inbound traffic except web, WireGuard, and SSH inside the tunnel (N1)
+    short_description: >-
+      Denies inbound traffic except web, WireGuard, and SSH inside the tunnel, for the server
+      and for containers (N1, N4, N5, N7, N8)
     options:
       firewall_wireguard_port:
         type: int
@@ -11,3 +13,12 @@ argument_specs:
         required: true
         description: >-
           Whether this run is using public SSH. If so, it stays open until ssh_lockdown closes it.
+      firewall_web_sources:
+        type: list
+        elements: str
+        required: true
+        description: Networks from which visitors may reach ports 80 and 443.
+      firewall_reload_anyway:
+        type: bool
+        required: true
+        description: Whether the last run stopped halfway, maybe before it loaded new rules.

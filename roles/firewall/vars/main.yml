@@ -1,0 +1,23 @@
+# Private networks, which an app has no business with (N7, N8): the operator's devices in
+# the tunnel, the provider's metadata address, and other machines in its data centre.
+__firewall_private_networks:
+  - 10.0.0.0/8
+  - 100.64.0.0/10
+  - 169.254.0.0/16
+  - 172.16.0.0/12
+  - 192.168.0.0/16
+  - fc00::/7
+  - fe80::/10
+
+# ufw keeps its rules for IPv4 and IPv6 in separate files, with separate names inside.
+__firewall_families:
+  - file: after.rules
+    program: iptables-restore
+    chain: ufw
+    is_own: '^[0-9./]+$' # how an address of this family looks
+    quiet_ports: [udp 137, udp 138, tcp 139, tcp 445, udp 67, udp 68]
+  - file: after6.rules
+    program: ip6tables-restore
+    chain: ufw6
+    is_own: ':'
+    quiet_ports: [udp 137, udp 138, tcp 139, tcp 445, udp 546, udp 547]
