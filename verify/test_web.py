@@ -15,8 +15,10 @@ DEFAULT_HEADERS = {
 }
 # Prints a domain and how much of its certificate's life is left, in percent. It asks the
 # web server itself, because in Cloudflare mode visitors only see Cloudflare's certificate.
+# There it shows its certificate and then refuses us. openssl calls that an error only when
+# the refusal arrives before it stops by itself, so its exit code says nothing.
 CERTIFICATE_LIFE = r"""
-pem=$(openssl s_client -connect 127.0.0.1:443 -servername {domain} </dev/null 2>/dev/null)
+pem=$(openssl s_client -connect 127.0.0.1:443 -servername {domain} </dev/null 2>/dev/null || true)
 start=$(date +%s -d "$(openssl x509 -noout -startdate <<<"$pem" | cut -d= -f2)")
 end=$(date +%s -d "$(openssl x509 -noout -enddate <<<"$pem" | cut -d= -f2)")
 echo {domain} $(( 100 * (end - $(date +%s)) / (end - start) ))
@@ -101,7 +103,7 @@ def test_N5_web_server_wants_the_certificate_of_our_own_zone(
 
 @pytest.mark.usefixtures("behind_cloudflare")
 def test_N5_certificate_of_our_zone_is_valid_for_another_month(
-    server: Server, settings: dict[str, Any]
+    server: Server, settings: dict[str, Any], domains: list[str]
 ) -> None:
     check = f"openssl x509 -noout -enddate -checkend {MONTH}"
     shown = server.as_operator(
