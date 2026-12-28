@@ -54,6 +54,16 @@ def restart_web1() -> None:
     pytest.fail("web1 did not come back through the tunnel within 120s of a restart")
 
 
+def wait_for_websites() -> None:
+    """Apps, databases and websites start by themselves, but later than SSH."""
+    deadline = time.monotonic() + 120
+    for page in ("blog.example.com/healthz", "shop.example.com/healthz"):
+        while bench.fetch(f"https://{page}", "--fail").returncode != 0:
+            if time.monotonic() > deadline:
+                pytest.fail(f"{page} did not come back within 120s of a restart")
+            time.sleep(2)
+
+
 @pytest.fixture(scope="session")
 def install(request: pytest.FixtureRequest) -> None:
     """Install once per test run, then restart, because some mistakes only show then."""
@@ -64,6 +74,7 @@ def install(request: pytest.FixtureRequest) -> None:
     bench.INSTALL_LOG.write_text(result.stdout)
     assert result.returncode == 0, result.stdout[-3000:]
     restart_web1()
+    wait_for_websites()
     bench.snapshot("save", "installed")
 
 

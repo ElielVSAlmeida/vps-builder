@@ -42,6 +42,21 @@ def authority(name: str, days: int = 365) -> Certificate:
     return _new_certificate(name, signer=None, days=days)
 
 
+def _allowed_use(is_authority: bool) -> x509.KeyUsage:
+    """Python 3.14 refuses an authority that does not say it may sign certificates."""
+    return x509.KeyUsage(
+        digital_signature=not is_authority,
+        key_cert_sign=is_authority,
+        crl_sign=is_authority,
+        content_commitment=False,
+        key_encipherment=False,
+        data_encipherment=False,
+        key_agreement=False,
+        encipher_only=False,
+        decipher_only=False,
+    )
+
+
 def _new_certificate(
     name: str, signer: Certificate | None, days: int = 365
 ) -> Certificate:
@@ -67,4 +82,5 @@ def _new_certificate(
     )
     builder = builder.add_extension(own_name, critical=False)
     builder = builder.add_extension(signed_by, critical=False)
+    builder = builder.add_extension(_allowed_use(signer is None), critical=True)
     return Certificate(key, builder.sign(signing_key, hashes.SHA256()))
