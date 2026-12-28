@@ -201,17 +201,31 @@ It fits when all of these are true:
 - [ ] `docker compose stop` takes a second or two, not ten
 - [ ] After `docker compose restart`, everything you saved is still there
 
-### Publish the image
+### Publish the image, and keep it private
 
-Push it to a registry and copy the digest that `docker push` prints:
+**Never make the image public.** Your code is in it. Everyone who can download it can read the code, look for mistakes in it at their leisure, and find any secret that was left in by accident. GitHub keeps a new image private, and one that was made public can never be made private again.
 
-```sh
-docker build -t ghcr.io/YOU/blog:1.0.0 .
-docker push ghcr.io/YOU/blog:1.0.0
-```
+1. Look for files that do not belong in the image, such as `.env`, `.git` or a copy of a database:
 
-- **The image has to be public for now.** The server cannot log in to a registry yet; that comes with automatic deploys. Everyone can then download it, with the code in it, so check that this is fine for your app.
-- Build it for the server's processor. If your computer has another one, add `--platform linux/amd64`.
+   ```sh
+   docker build -t ghcr.io/YOU/blog:1.0.0 .
+   docker run --rm --entrypoint ls ghcr.io/YOU/blog:1.0.0 -laR .
+   ```
+
+   Build it for the server's processor. If your computer has another one, add `--platform linux/amd64`.
+
+2. Log in and push it. The password is a classic token of your own GitHub account with the right `write:packages`. It stays on your computer and never goes on the server:
+
+   ```sh
+   docker login ghcr.io --username YOU
+   docker push ghcr.io/YOU/blog:1.0.0
+   ```
+
+   Copy the digest that the last line prints. It starts with `sha256:`.
+
+3. Only the first time: let the server's own GitHub account read this image. On GitHub, open your profile, **Packages**, the image, then **Package settings**. Click **Invite teams or people**, enter that account, and choose the role **Read**. If the page says that access is inherited from a repository, turn that off first, so that the account never gets into your code repo.
+
+That account has a token that can only read images, and only the server has it. Step 7 of `docs/setup.md` in the vps-builder repo tells how to make both, once for all apps. Another registry than GitHub's works too, if it takes a name and a password.
 
 ### Describe it in `my-servers`
 
@@ -325,6 +339,7 @@ Files go into `/srv/apps/blog/data/app/` followed by the folder's name, such as 
 |---|---|
 | "did not answer 200 within a minute" | Wrong `port` or `health`, it listens on `localhost`, or it redirects to HTTPS |
 | "Permission denied" on the app's own files | They belong to root in the image and nobody else may read them. Copy them with `--chmod=a+rX`, as in part 2 |
+| "denied", "unauthorized" or "no basic auth credentials" | The server may not download the image. Give its account the role **Read** (part 5), or replace its token if that expired |
 | "Read-only file system" | Add the folder to `writable` or `scratch` |
 | "exec format error" | The image was built for another processor |
 | It restarts again and again without a message | Too little `memory`. `docker inspect NAME` shows `"OOMKilled": true` |
@@ -332,7 +347,22 @@ Files go into `/srv/apps/blog/data/app/` followed by the folder's name, such as 
 
 On the server, `sudo docker logs app-blog-web-1` shows the whole log.
 
-## 8. For a coding agent
+## 8. What the server cannot do for you
+
+The server keeps a broken-into app away from other apps, from the server and from your devices. **It cannot stop someone from using a mistake in the app itself,** such as reading other users' data through your own website. Check these before the app gets real users:
+
+- [ ] **Updates:** turn on Dependabot alerts in the app's GitHub repo, and publish a new image when a library has a security fix. Build with a newer base image now and then. The server updates itself, but never what is inside your image.
+- [ ] **Passwords of users:** store them with Argon2id or bcrypt, never as text or with a fast hash. A login service or your framework's own login is safer than one you write.
+- [ ] **Guessing passwords:** limit how often someone can try. The server does not do that.
+- [ ] **Who may see what:** check on every request that this user may see this record, and not only that they are logged in.
+- [ ] **Input:** use your database library's parameters and never put input into SQL yourself. Let the template engine escape what users typed.
+- [ ] **Cookies:** `Secure`, `HttpOnly` and `SameSite=Lax`, and your framework's protection against forged forms (CSRF).
+- [ ] **Uploads:** check type and size, choose the file name yourself, and never run or include them.
+- [ ] **Debug mode is off,** and error pages show no code or settings.
+- [ ] **Payments:** use a hosted checkout, so that card data never reaches the server.
+- [ ] **Logs:** no passwords, tokens or personal data.
+
+## 9. For a coding agent
 
 Put this in the app's `CLAUDE.md` or `AGENTS.md`, next to a copy of this guide:
 
@@ -341,6 +371,8 @@ This app runs on a server built with vps-builder. `app-guide.md` has the rules; 
 
 - The container never runs as root, has no Linux capabilities, and its disk is read-only except `/tmp` and the folders under `writable` and `scratch`.
 - Secrets are files in `/run/secrets/`. Never put one in the image, in git, in `environment` or in the log.
+- The image stays private. Never publish it anywhere else and never change its visibility.
+- Go through part 8 for every change that touches logins, users' data, uploads or payments.
 - One HTTP port on 0.0.0.0, a health address without a login, and a clean stop on SIGTERM.
 - Databases are reached by name (`postgres:5432`, `redis:6379`, `clickhouse:8123`) as user `app`. Keep trying to connect.
 - Background jobs are workers with their own command, never cron.
