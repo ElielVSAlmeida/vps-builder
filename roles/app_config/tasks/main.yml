@@ -1,0 +1,83 @@
+- name: List the files in the app folder
+  ansible.builtin.set_fact:
+    __app_config_files: >-
+      {{ lookup('ansible.builtin.fileglob', app_config_folder ~ '/*', wantlist=True) | sort }}
+
+- name: Refuse files that would be ignored, such as blog.yaml (C4)
+  ansible.builtin.assert:
+    that: item | basename is match(__app_config_file_name)
+    fail_msg: >-
+      Found {{ item }}. Expected APP.yml or APP.sops.yml, where APP has only small letters,
+      digits and dashes, starts with a letter and has at most 30 characters.
+    quiet: true
+  loop: "{{ __app_config_files }}"
+
+- name: Refuse secrets without an app (S2)
+  ansible.builtin.assert:
+    that: item | regex_replace('\.sops\.yml$', '.yml') in __app_config_files
+    fail_msg: "Found {{ item }}, but no {{ item | basename | regex_replace('\\.sops\\.yml$', '.yml') }} next to it."
+    quiet: true
+  loop: "{{ __app_config_files | select('search', '\\.sops\\.yml$') }}"
+
+- name: Read the app files
+  ansible.builtin.set_fact:
+    __app_config_as_written: >-
+      {{ __app_config_as_written | default([]) + [{
+           'name': item | basename | splitext | first,
+           'settings': lookup('ansible.builtin.file', item) | from_yaml }] }}
+  loop: "{{ __app_config_files | reject('search', '\\.sops\\.yml$') }}"
+
+- name: Check each app
+  ansible.builtin.include_tasks:
+    file: names.yml
+    apply: {tags: [always]}
+  loop: "{{ __app_config_as_written | default([]) }}"
+  loop_control:
+    loop_var: __app_config_app
+    label: "{{ __app_config_app.name }}"
+
+- name: Fill in what the app files leave out
+  ansible.builtin.set_fact:
+    app_config_apps: >-
+      {{ app_config_apps | default([])
+         + [__app_config_optional | combine(__app_config_filled) | combine({'name': item.name})] }}
+    app_config_secrets: {}
+  vars: # "writable:" with nothing behind it is the same as leaving it out
+    __app_config_filled: >-
+      {{ item.settings | dict2items | rejectattr('value', 'none') | items2dict }}
+  loop: "{{ __app_config_as_written | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Note that there are no apps
+  ansible.builtin.set_fact:
+    app_config_apps: []
+    app_config_secrets: {}
+  when: __app_config_as_written is not defined
+
+- name: Check the values of each app
+  ansible.builtin.include_tasks:
+    file: values.yml
+    apply: {tags: [always]}
+  loop: "{{ app_config_apps }}"
+  loop_control:
+    loop_var: __app_config_app
+    label: "{{ __app_config_app.name }}"
+
+- name: Add up their memory limits (R2)
+  ansible.builtin.set_fact:
+    app_config_memory_mb: "{{ __app_config_memory_limits | sum }}"
+
+- name: Refuse a domain that two apps want (W1)
+  ansible.builtin.assert:
+    that: __app_config_domains | length == __app_config_domains | unique | length
+    fail_msg: "A domain can lead to one app only, but one is listed twice: {{ __app_config_domains | sort | join(', ') }}."
+    quiet: true
+
+- name: Check the settings of the websites
+  ansible.builtin.include_tasks:
+    file: cloudflare.yml
+    apply: {tags: [always]}
+  when:
+    - app_config_apps | length > 0
+    - app_config_web_mode == 'cloudflare'

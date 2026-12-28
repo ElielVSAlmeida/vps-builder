@@ -5,6 +5,7 @@
   become: true
   roles:
     - {role: config_check, tags: [always]}
+    - {role: app_config, tags: [always]}
     - {role: connection, tags: [always]}
     - {role: server_check, tags: [always]}
     # Everything before this only looks. Everything after it may change the server.

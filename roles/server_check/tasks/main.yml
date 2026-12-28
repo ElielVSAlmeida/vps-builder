@@ -58,3 +58,14 @@
 
 - name: Read the rest of what the next roles need
   ansible.builtin.setup:
+
+- name: Refuse apps that may use more memory than the server can spare (R2)
+  ansible.builtin.assert:
+    that: server_check_app_memory <= __server_check_memory_for_apps
+    fail_msg: >-
+      The memory limits of all apps, databases and workers add up to {{ server_check_app_memory }}m,
+      but this server has {{ __server_check_memory_for_apps }}m for them: {{ ansible_facts.memtotal_mb }}m
+      minus 1024m for the system itself. Lower a limit or use a larger server. Nothing was changed.
+    quiet: true
+  vars:
+    __server_check_memory_for_apps: "{{ ansible_facts.memtotal_mb - 1024 }}"

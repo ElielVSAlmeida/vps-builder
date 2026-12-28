@@ -1,2 +1,6 @@
 # Used by the tunnel, the firewall and verify.
 wireguard_port: 51820
+
+# Who reaches the websites (D8): "cloudflare" lets in only what comes through the
+# owner's own Cloudflare zone (N5), "direct" lets in everyone.
+web_mode: cloudflare

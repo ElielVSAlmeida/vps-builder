@@ -20,3 +20,7 @@ argument_specs:
         elements: str
         required: true
         description: SSH public keys that person will have after this run.
+      server_check_app_memory:
+        type: int
+        required: true
+        description: Sum of every memory limit in the app files, in MB (R2).

@@ -1,0 +1,36 @@
+# Ansible refuses every name that is not in the spec, and lists those that are. So a
+# setting like "privileged" cannot be used, or be overlooked (C2, C3, C4).
+- name: Refuse settings that are unknown, missing, or not of the right kind (C4, R1)
+  ansible.builtin.validate_argument_spec:
+    argument_spec: >-
+      {{ {__app_config_app.name: {'type': 'dict', 'required': true, 'options': __app_config_app_spec}} }}
+    provided_arguments: "{{ {__app_config_app.name: __app_config_app.settings} }}"
+
+# The step above accepts a text here, because Ansible itself would split it.
+- name: Refuse a single text where a list or a group of settings belongs (C4)
+  ansible.builtin.assert:
+    that: item.value is not string
+    fail_msg: >-
+      App '{{ __app_config_app.name }}' has {{ item.key }}: {{ item.value }}.
+      Expected a list such as [one, two], or for environment, needs and workers names with values.
+    quiet: true
+  loop: "{{ __app_config_app.settings | dict2items | selectattr('key', 'in', __app_config_not_a_text) }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Refuse databases that nobody wrote an adaptor for (C4)
+  ansible.builtin.assert:
+    that: item in __app_config_adaptors
+    fail_msg: >-
+      App '{{ __app_config_app.name }}' needs '{{ item }}', but there is no adaptor for it.
+      Expected one of: {{ __app_config_adaptors | sort | join(', ') }}.
+    quiet: true
+  loop: "{{ __app_config_app.settings.needs | default({}, true) | list }}"
+
+- name: Refuse the same mistakes in databases and workers (C4, R1)
+  ansible.builtin.validate_argument_spec:
+    argument_spec: "{{ {item.name: {'type': 'dict', 'required': true, 'options': item.spec}} }}"
+    provided_arguments: "{{ {item.name: item.settings} }}"
+  loop: "{{ __app_config_parts }}"
+  loop_control:
+    label: "{{ item.name }}"
