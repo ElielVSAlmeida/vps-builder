@@ -11,6 +11,7 @@ import yaml
 PROJECT = Path(__file__).resolve().parents[2]
 BENCH = PROJECT / ".test-vm"
 CONFIG = BENCH / "config"
+INSTALL_LOG = BENCH / "install.log"
 PUBLIC = "192.0.2.10"
 PUBLIC_IPV6 = "2001:db8::10"
 TUNNEL = "10.90.0.1"
@@ -45,6 +46,12 @@ def run(*command: str, stdin: str | None = None) -> Result:
 def apply(*options: str, config: Path = CONFIG) -> Result:
     """Run bin/apply. Example: apply("--tags", "access").returncode == 0"""
     return run("bin/apply", str(config), *options)
+
+
+def verify(*options: str) -> Result:
+    """Run bin/verify, scanning from outside. Example: verify("-k", "A2")"""
+    scan = f"ssh -F {BENCH / 'ssh_config'} outside"
+    return run("bin/verify", str(CONFIG), "--scan-through", scan, *options)
 
 
 def ssh(address: str, script: str, login: str = "ubuntu", key: str = "key") -> Result:
@@ -82,14 +89,6 @@ def port_answers(port: int, address: str = PUBLIC) -> bool:
 def snapshot(action: str, name: str) -> None:
     """Example: snapshot("load", "fresh")"""
     run("tests/vm/snapshot", action, name).check_returncode()
-    if action == "load":
-        catch_up_clock()
-
-
-def catch_up_clock() -> None:
-    """A restored machine still has the time of its snapshot."""
-    now = f"sudo date -s @{time.time():.0f}"
-    outside(now).check_returncode()
 
 
 def config_with(folder: Path, file: str, change: Any) -> Path:
