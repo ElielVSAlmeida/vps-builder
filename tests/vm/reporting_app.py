@@ -43,6 +43,7 @@ class Page(BaseHTTPRequestHandler):
         secrets = Path("/run/secrets")
         report = {
             "visitor": self.headers.get("X-Forwarded-For"),
+            "site": "{X-Forwarded-Proto}://{X-Forwarded-Host}".format_map(self.headers),
             "secrets": {f.name: f.read_text() for f in secrets.glob("*")},
             "greeting": os.environ.get("GREETING"),
             "writes": {name: can_write(name) for name in FOLDERS},

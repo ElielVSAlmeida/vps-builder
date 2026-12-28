@@ -43,17 +43,30 @@
 		-X-Powered-By
 	}
 }
-{% for app in web_apps %}
-
-{{ app.domains | join(', ') }} {
 {% if web_mode == 'cloudflare' %}
-	# Every Cloudflare customer has Cloudflare's addresses. Only our zone has this (N5).
+
+# Every Cloudflare customer has Cloudflare's addresses. Only our zone has this (N5).
+(only_our_zone) {
 	tls {
 		client_auth {
 			mode require_and_verify
 			trust_pool file /etc/caddy/cloudflare.pem
 		}
 	}
+}
+
+# For names that match no site. Without it Caddy asks them for no certificate, and
+# "blog.example.com " with a space at the end then reached the site itself.
+https:// {
+	import only_our_zone
+	abort
+}
+{% endif %}
+{% for app in web_apps %}
+
+{{ app.domains | join(', ') }} {
+{% if web_mode == 'cloudflare' %}
+	import only_our_zone
 {% endif %}
 	import safe_headers
 	request_body {
@@ -62,6 +75,10 @@
 	reverse_proxy app-{{ app.name }}-web-1:{{ app.port }} {
 		# One address, the visitor's, in both web modes. Visitors cannot fake it.
 		header_up X-Forwarded-For {client_ip}
+		# Caddy keeps these two when they come from Cloudflare, which passes on what the
+		# visitor sent. Many frameworks build the links in their emails from them.
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto {scheme}
 		transport http {
 			response_header_timeout {{ app.response_timeout }}
 		}

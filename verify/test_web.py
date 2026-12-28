@@ -88,7 +88,8 @@ def test_N5_web_server_wants_the_certificate_of_our_own_zone(
 ) -> None:
     """Every Cloudflare customer can send traffic from Cloudflare's addresses.
 
-    The second way names another site first, and asks for ours once it is connected.
+    The second way names another site first, and asks for ours once it is connected. The
+    third puts a space behind the name, which Caddy ignores only when it picks the site.
     """
     visits = [
         f"curl -skS -m 10 -o /dev/null -w 'let us in: {domain} as {name}\\n'"
@@ -96,8 +97,15 @@ def test_N5_web_server_wants_the_certificate_of_our_own_zone(
         for domain in domains
         for name in (domain, "vps-verify.invalid")
     ]
+    visits += [
+        f"printf 'GET / HTTP/1.1\\r\\nHost: {domain}\\r\\nConnection: close\\r\\n\\r\\n' |"
+        f" timeout 10 openssl s_client -quiet -connect 127.0.0.1:443 -servername '{domain} '"
+        " 2>&1 | grep -m1 -E 'alert|HTTP/' | sed 's/^/openssl: /'"
+        for domain in domains
+    ]
     answers = [a for a in server.as_operator("\n".join(visits)).splitlines() if a]
-    refused = [a for a in answers if a.startswith("curl:") and "alert" in a]
+    from_tools = [a for a in answers if a.startswith(("curl:", "openssl:"))]
+    refused = [a for a in from_tools if "alert" in a]
     assert len(refused) == len(visits), answers
 
 
