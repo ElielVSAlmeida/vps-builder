@@ -45,6 +45,11 @@ def public_ipv4() -> str:
     return ".".join(["51", "68", "20", "7"])
 
 
+def provider_ipv4() -> str:
+    """In the range that some providers give to servers instead of a public address."""
+    return ".".join(["100", "64", "7", "9"])
+
+
 def public_ipv6() -> str:
     return ":".join(["2a01", "4f8", "c17", "b0f", "", "2"])
 
