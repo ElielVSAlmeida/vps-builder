@@ -2,13 +2,28 @@
   ansible.builtin.apt:
     name: wireguard-tools
 
-- name: Write the tunnel's settings
-  ansible.builtin.template:
+- name: See whether the tunnel's settings will change
+  ansible.builtin.template: &tunnel_settings
     src: wg0.conf.j2
     dest: /etc/wireguard/wg0.conf
     owner: root
     group: root
     mode: "0600"
+  check_mode: true
+  no_log: true
+  register: __wireguard_change
+
+# The handler that does this runs later. If the server restarted in between, it would
+# load settings that nobody tried, with nothing to open public SSH again.
+- name: Start the undo timer before they are on the disk (A4)
+  ansible.builtin.systemd_service:
+    name: vps-undo.timer
+    state: restarted
+    enabled: true
+  when: __wireguard_change is changed and not ansible_check_mode # noqa no-handler
+
+- name: Write the tunnel's settings
+  ansible.builtin.template: *tunnel_settings
   no_log: true
   notify: Restart WireGuard
 

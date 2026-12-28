@@ -73,6 +73,12 @@ def test_A4_undo_is_installed_and_not_waiting(server: Server) -> None:
     }, "the last run did not finish; run bin/apply again"
 
 
+def test_A4_last_run_reached_the_end(server: Server) -> None:
+    """Otherwise services may still run with old settings, and these checks read the new ones."""
+    marker = server.as_root("ls /run/vps-builder-unfinished 2>/dev/null || true")
+    assert marker == "", "the last run was interrupted; run bin/apply again"
+
+
 def test_A5_sudo_needs_a_password(server: Server) -> None:
     assert not server.works_as_operator("sudo --reset-timestamp --non-interactive true")
     rules = "grep -rhE '^[^#]*NOPASSWD' /etc/sudoers /etc/sudoers.d || true"

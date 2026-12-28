@@ -7,6 +7,8 @@
     - {role: config_check, tags: [always]}
     - {role: connection, tags: [always]}
     - {role: server_check, tags: [always]}
+    # Everything before this only looks. Everything after it may change the server.
+    - {role: unfinished_run, tags: [always]}
     - {role: package_lists, tags: [access]}
     # Must come before every role that restarts SSH or the tunnel; see its handlers.
     - {role: undo_timer, tags: [access]}
@@ -15,13 +17,22 @@
     # Settings: inventory/group_vars/servers/hardening.yml
     - role: devsec.hardening.os_hardening
     - role: devsec.hardening.ssh_hardening
+    - role: updates
+    - role: logs
+    # Restarts happen in the order of this list. The tunnel comes last, because when its
+    # new settings are wrong, no later restart can reach the server.
     - {role: wireguard, tags: [access]}
     - {role: firewall, tags: [access]}
     - {role: ssh_lockdown, tags: [access]}
-    - role: updates
-    - role: logs
 
   post_tasks:
+    - name: Note that this run reached its end
+      ansible.builtin.import_role:
+        name: unfinished_run
+        tasks_from: finish
+      tags: [always]
+
+    # Nothing can come after this: the password typed at the start stops working.
     - name: Change your own sudo password last
       ansible.builtin.import_role:
         name: people

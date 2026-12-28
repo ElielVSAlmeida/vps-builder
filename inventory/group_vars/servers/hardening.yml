@@ -16,5 +16,9 @@ ssh_max_auth_retries: 6
 # would mean no SSH at all when the tunnel does not start.
 ssh_listen_to: ["0.0.0.0", "::"]
 
+# dev-sec finds this out by itself, but only when its tasks run. After an interrupted
+# run, SSH must also restart in a run with --tags access, which leaves them out.
+sshd_service_name: ssh
+
 # Without this, SSH ignores IPv6 and the undo (A4) could not open it there.
 network_ipv6_enable: true
