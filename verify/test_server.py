@@ -89,8 +89,8 @@ def test_H4_apparmor_is_enforcing(server: Server) -> None:
 
 def test_H4_clock_is_synchronised(server: Server) -> None:
     assert server.as_operator("systemctl is-active chrony.service") == "active"
-    synchronised = "timedatectl show --property=NTPSynchronized --value"
-    assert server.as_operator(synchronised) == "yes"
+    # Up to 12 tries, 5 seconds apart: a server that just started needs a moment.
+    assert server.works_as_operator("chronyc waitsync 12 0 0 5"), "not synchronised"
 
 
 def test_H5_logs_are_kept_30_days_with_a_size_cap(server: Server) -> None:

@@ -38,6 +38,14 @@ def test_A1_N1_ipv6_scan_from_outside(
     answers_only_where_allowed(outside_scan.result(settings["public_ipv6"]))
 
 
+def test_H5_firewall_blocks_are_in_the_log(
+    server: Server, outside_scan: OutsideScan
+) -> None:
+    """The scan above was blocked tens of thousands of times, so some must be logged."""
+    blocks = "journalctl --dmesg --since=-15min -g 'UFW BLOCK' -n 1 --no-pager -q"
+    assert server.as_root(blocks)
+
+
 def test_N1_firewall_denies_everything_else(
     server: Server, settings: dict[str, Any]
 ) -> None:
