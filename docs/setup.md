@@ -88,7 +88,7 @@ From this repo's folder:
 bin/apply ../my-servers
 ```
 
-It asks for your `sudo` password, the one you made the hash from. The first run takes about 6 minutes. If it stops, read the message, fix the cause and run it again: it continues safely, and public SSH closes only after a login through the tunnel has worked.
+It asks for your `sudo` password, the one you made the hash from. The first run takes 5 to 10 minutes. If it stops, read the message, fix the cause and run it again: it continues safely, and public SSH closes only after a login through the tunnel has worked.
 
 Then check the server from outside, on a computer that is not on the server's network:
 
