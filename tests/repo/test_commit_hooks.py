@@ -32,6 +32,7 @@ ALLOWED = [
     "metadata: 169.254.169.254",
     "contact: admin@example.com",
     "author: 1+someone@users.noreply.github.com",
+    "committer of merges made on github.com: noreply@github.com",
     "uses: actions/checkout@v4.2.2",
 ]
 

@@ -27,7 +27,7 @@ When a lint, test or `verify` command is added, write the exact command here in 
 - Set up a clone: follow `README.md`. Without it, the commit check (S7) is off.
 - Install the pinned tools: `uv sync --locked`
 - Test the commit check: `uv run --locked pytest tests/repo`
-- Scan the whole history for secrets: `.githooks/scan-leaks git .`
+- Scan the whole history for secrets: `.githooks/scan-history`
 - Check the scan rules after editing `.betterleaks.toml`: `.tools/betterleaks config check .betterleaks.toml`
 
 Never commit with `--no-verify`.

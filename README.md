@@ -14,13 +14,10 @@ You need Linux on x86-64, [uv](https://docs.astral.sh/uv/) and Git.
    uv sync --locked
    ```
 
-2. Install the secret scanner into `.tools/`. The second command must print `OK`:
+2. Install the secret scanner into `.tools/`. It stops if the download does not match the expected checksum:
 
    ```sh
-   curl -fsSLO https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_linux_x64.tar.gz
-   echo "08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac  betterleaks_2.0.3_linux_x64.tar.gz" | sha256sum --check
-   mkdir -p .tools && tar -xzf betterleaks_2.0.3_linux_x64.tar.gz -C .tools betterleaks
-   rm betterleaks_2.0.3_linux_x64.tar.gz
+   .githooks/install-scanner
    ```
 
 3. Turn on the commit check. Git does not do this for you when you clone:

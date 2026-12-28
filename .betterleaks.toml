@@ -36,7 +36,8 @@ regex = '''[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}'''
 filter = '''
 matchesAny(finding["secret"], [
   `@(?:[A-Za-z0-9-]+\.)*example\.(?:com|net|org)$`,
-  `@users\.noreply\.github\.com$`
+  `@users\.noreply\.github\.com$`,
+  `^noreply@github\.com$`
 ])
 '''
 
