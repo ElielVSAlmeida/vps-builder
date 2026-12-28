@@ -6,3 +6,8 @@ argument_specs:
         type: str
         required: true
         description: Time zone the server must know.
+      server_check_people:
+        type: list
+        elements: str
+        required: true
+        description: Login names that must not belong to the system.

@@ -36,3 +36,19 @@
       time_zone is '{{ server_check_time_zone }}', which the server does not know. Expected a
       name such as Europe/Lisbon; list them with: timedatectl list-timezones
     quiet: true
+
+- name: Read the accounts that exist
+  ansible.builtin.getent:
+    database: passwd
+  become: false
+
+# Otherwise the account would get sudo, and be deleted when the person leaves the config.
+- name: Refuse a person named like an account of the system itself (A3)
+  ansible.builtin.assert:
+    that: item not in ansible_facts.getent_passwd or ansible_facts.getent_passwd[item][1] | int >= 1000
+    fail_msg: "'{{ item }}' is an account that belongs to the system. Give the person another name."
+    quiet: true
+  loop: "{{ server_check_people }}"
+
+- name: Read the rest of what the next roles need
+  ansible.builtin.setup:

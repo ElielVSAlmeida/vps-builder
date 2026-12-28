@@ -3,6 +3,7 @@
 Needs the test machines: tests/vm/start
 """
 
+import json
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -29,10 +30,10 @@ def pretend(request: pytest.FixtureRequest) -> Iterator[None]:
     bench.ssh(bench.PUBLIC, f"sudo umount {file}").check_returncode()
 
 
-def refused(config: Path = bench.CONFIG) -> str:
+def refused(config: Path = bench.CONFIG, *options: str) -> str:
     """Run bin/apply, expect it to stop, and return what it said."""
     # Nothing answers in the tunnel of a fresh server, so do not wait long for it.
-    result = bench.apply("--timeout", "3", config=config)
+    result = bench.apply("--timeout", "3", *options, config=config)
     assert result.returncode != 0
     return result.stdout
 
@@ -127,3 +128,16 @@ def test_mistake_in_the_config_is_refused(
 ) -> None:
     config = bench.config_with(tmp_path, file, mistake)
     assert message in refused(config), "the message must name the wrong value"
+
+
+@pytest.mark.parametrize("name", ["root", "backup"])
+def test_A3_person_named_like_a_system_account_is_refused(
+    tmp_path: Path, name: str
+) -> None:
+    def rename_bob(everyone: dict[str, Any]) -> None:
+        everyone["people"][1]["name"] = name
+
+    config = bench.config_with(tmp_path, EVERYONE, rename_bob)
+    hashes = json.dumps({"people_password_hashes": {"alice": "x", name: "x"}})
+    message = refused(config, "-e", hashes)
+    assert f"'{name}' is an account that belongs to the system" in message
