@@ -32,6 +32,7 @@
       Cannot log in to {{ inventory_hostname }}: not as {{ ansible_user }} at
       {{ wireguard_address }} (tunnel), not as {{ ansible_user }} at
       {{ connection_public_address }}, and not as {{ connection_provider_user }} there.
+      If this server is already set up, turn the tunnel on and try again.
       The last answer was: {{ __connection_provider.msg | default('none') }}
   when: __connection_provider is unreachable
 
