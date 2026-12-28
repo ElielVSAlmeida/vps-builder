@@ -278,7 +278,9 @@ Look for each of these in the app, its `Dockerfile` and its Compose file.
 | Has a password in the image or in git | Take it out, **and replace the password**: it stays in the history |
 | Brings its own database in Compose | Remove it there and use `needs`. Change its address to `postgres`, `redis` or `clickhouse` |
 | Shares one database with other apps | Give it its own, and copy its data over |
-| Saves uploads or SQLite files next to the code | Move them to a folder such as `/data`, and list it under `writable` |
+| Keeps its data in SQLite | Change it to `postgres`. Backups will copy files while the app is running, and an SQLite file copied in the middle of a change can be broken |
+| Uses MySQL or MariaDB | Change it to `postgres`, or add an adaptor for it first |
+| Saves uploads next to the code | Move them to a folder such as `/data`, and list it under `writable` |
 | Writes caches, sessions or compiled templates | List these folders under `scratch` |
 | Writes log files | Print to the screen instead |
 | Uses `cron` or `supervisor`, or starts several programs | One worker for each |
