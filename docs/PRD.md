@@ -1,6 +1,6 @@
 # PRD: vps-builder
 
-Status: draft for review · 2026-12-28 · Name `vps-builder` (the folder is still `vpn_builder` until it is renamed)
+Status: draft for review · 2026-12-28 · Name `vps-builder`
 
 ## 1. Summary
 
