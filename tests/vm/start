@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts two throwaway Ubuntu 26.04 machines that share a network:
 #   web1     looks like a freshly rented VPS, at 192.0.2.10 and 2001:db8::10
-#   outside  is the internet, and also alice's laptop with its WireGuard tunnel
+#   outside  is the internet, and also alice's laptop with its WireGuard tunnel. It
+#            stands in for Let's Encrypt and Cloudflare too: see tests/vm/outside
 # Everything they need, including keys, is made here and stays in .test-vm/ (S9).
 # Example: tests/vm/start && ssh -F .test-vm/ssh_config outside
 set -euo pipefail
@@ -9,23 +10,27 @@ set -euo pipefail
 # To upgrade: use a newer dated folder and the matching line of its SHA256SUMS.
 release=20261212
 sha256=3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0
+caddy_version=2.11.9
+caddy_sha256=5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
 ssh_port=2222        # on this computer; leads to outside
 boot_timeout=900     # seconds; without KVM the processor is emulated and slow
 
 cd "$(dirname "$0")/../.."
 vm=$PWD/.test-vm
 image=$vm/ubuntu-26.04-$release.img
+caddy=$vm/caddy-$caddy_version.tar.gz
 
-fetch_image() {
-    [[ ! -e $image ]] || return 0
-    curl -fsSL -o "$image.part" \
-        "https://cloud-images.ubuntu.com/releases/resolute/release-$release/ubuntu-26.04-server-cloudimg-amd64.img"
-    echo "$sha256  $image.part" | sha256sum --check --quiet
-    mv "$image.part" "$image"
+# Example: fetch FILE SHA256 URL
+fetch() {
+    [[ ! -e $1 ]] || return 0
+    curl -fsSL -o "$1.part" "$3"
+    echo "$2  $1.part" | sha256sum --check --quiet
+    mv "$1.part" "$1"
 }
 
 remove_old_machines() {
-    find "$vm" -mindepth 1 -maxdepth 1 ! -name 'ubuntu-*.img' -exec rm -rf {} +
+    find "$vm" -mindepth 1 -maxdepth 1 ! -name 'ubuntu-*.img' ! -name 'caddy-*.tar.gz' \
+        -exec rm -rf {} +
 }
 
 # web1 has no forwarded port: like a real server, it is only reached over the network.
@@ -72,7 +77,7 @@ NETWORK
     qemu-img create -q -f qcow2 -b "$image" -F qcow2 "$dir/disk.qcow2" 40G
 }
 
-# Example: boot web1 10 2048 "" server=on
+# Example: boot web1 10 3072 "" server=on
 # cache=unsafe: faster, and losing a throwaway disk in a power cut does not matter.
 boot() {
     local dir=$vm/$1 accel=kvm
@@ -99,20 +104,34 @@ wait_for_first_boot() {
     ssh -F "$vm/ssh_config" -l ubuntu "$1" cloud-init status --wait >/dev/null
 }
 
+# From here on, the machine outside plays the internet. See tests/vm/outside.
+start_internet() {
+    tar -xzf "$caddy" -C "$vm" caddy
+    tar -cf - -C "$vm" caddy ca.crt ca.key zone.crt zone.key \
+        -C "$PWD/tests/vm/outside" Caddyfile internet.service prepare |
+        ssh -F "$vm/ssh_config" outside \
+            'sudo mkdir -m 0755 /etc/internet && sudo tar --no-same-owner -C /etc/internet -xf - &&
+             sudo bash /etc/internet/prepare'
+}
+
 [[ -w /dev/kvm ]] || echo "no access to /dev/kvm: emulating, so expect many minutes" >&2
 umask 077
 mkdir -p "$vm"
 tests/vm/stop
-fetch_image
+fetch "$image" "$sha256" \
+    "https://cloud-images.ubuntu.com/releases/resolute/release-$release/ubuntu-26.04-server-cloudimg-amd64.img"
+fetch "$caddy" "$caddy_sha256" \
+    "https://github.com/caddyserver/caddy/releases/download/v$caddy_version/caddy_${caddy_version}_linux_amd64.tar.gz"
 remove_old_machines
 ssh-keygen -q -t ed25519 -N "" -C provider -f "$vm/key"
 uv run --locked python tests/vm/make_config.py "$vm"
 write_ssh_config
 make_disks web1 10
 make_disks outside 20
-boot web1 10 2048 "" server=on
+boot web1 10 3072 "" server=on # three databases do not fit in 2 GB
 boot outside 20 1024 ",hostfwd=tcp:127.0.0.1:$ssh_port-:22" server=off
 wait_for_first_boot outside
 wait_for_first_boot 192.0.2.10
+start_internet
 tests/vm/snapshot save fresh
 echo "ready after ${SECONDS}s: ssh -F .test-vm/ssh_config outside"

@@ -1,0 +1,51 @@
+# What the machine "outside" plays for web1. See tests/vm/start.
+{
+	admin off
+	skip_install_trust
+	storage file_system /var/lib/internet
+	pki {
+		ca local {
+			root {
+				cert /etc/internet/ca.crt
+				key /etc/internet/ca.key
+			}
+		}
+	}
+}
+
+# Let's Encrypt: checks that a domain leads to the server, then signs a certificate.
+https://192.0.2.20:8443 {
+	tls internal
+	acme_server
+}
+
+# Cloudflare: visitors connect here, and it connects to the server from its own
+# address, with the certificate of the owner's zone (N5). /etc/hosts leads both
+# domains to this machine.
+(cloudflare) {
+	header_up CF-Connecting-IP {remote_host}
+	header_up X-Forwarded-For {remote_host}
+}
+
+http://blog.example.com, http://shop.example.com {
+	reverse_proxy 192.0.2.10:80 {
+		import cloudflare
+		transport http {
+			local_address 192.0.2.21
+		}
+	}
+}
+
+https://blog.example.com, https://shop.example.com {
+	tls internal
+	reverse_proxy https://192.0.2.10 {
+		import cloudflare
+		header_up Host {host}
+		transport http {
+			local_address 192.0.2.21
+			tls_client_auth /etc/internet/zone.crt /etc/internet/zone.key
+			tls_server_name {host}
+			tls_trust_pool file /etc/internet/ca.crt
+		}
+	}
+}
