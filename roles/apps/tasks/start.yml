@@ -45,7 +45,7 @@
           {{ (__apps_container.stdout | from_json)[0].NetworkSettings.Networks[__apps_network].IPAddress }}
       register: __apps_health
       until: __apps_health.status == 200
-      retries: 30
+      retries: 20 # each try takes at least a second, so this is at least a minute
       delay: 2
       when: not ansible_check_mode
 
