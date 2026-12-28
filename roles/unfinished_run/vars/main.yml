@@ -14,3 +14,4 @@ __unfinished_run_handlers:
   - Restart WireGuard
   - Restart the update timers
   - Restart the journal
+  - Restart Docker

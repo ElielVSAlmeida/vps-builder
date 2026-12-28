@@ -1,0 +1,20 @@
+- name: Install the units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - docker-cleanup.service
+    - docker-cleanup.timer
+  register: __docker_cleanup_units
+
+- name: Start the timer now and at boot
+  ansible.builtin.systemd_service:
+    name: docker-cleanup.timer
+    daemon_reload: "{{ __docker_cleanup_units is changed }}"
+    state: "{{ 'restarted' if __docker_cleanup_units is changed else 'started' }}"
+    enabled: true
+  # A preview did not write the unit.
+  ignore_errors: "{{ ansible_check_mode }}"

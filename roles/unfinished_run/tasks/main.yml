@@ -7,6 +7,10 @@
     path: "{{ __unfinished_run_marker }}"
   register: __unfinished_run_last
 
+- name: Tell the other roles
+  ansible.builtin.set_fact:
+    unfinished_run_happened: "{{ __unfinished_run_last.stat.exists }}"
+
 - name: Repeat the restarts that it may have lost
   ansible.builtin.debug:
     msg: The last run did not reach its end, so every service is restarted and proven again.

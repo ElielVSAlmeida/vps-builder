@@ -1,0 +1,33 @@
+# Docker makes this account itself when it is missing, but with whatever range is free.
+- name: Create the group
+  ansible.builtin.group:
+    name: dockremap
+    system: true
+
+- name: Create the account, which nobody can log in with
+  ansible.builtin.user:
+    name: dockremap
+    group: dockremap
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Read the ranges that are given out
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: [/etc/subuid, /etc/subgid]
+  register: __docker_ranges
+
+- name: Give it the range
+  # The user module cannot do this.
+  ansible.builtin.command:
+    argv:
+      - usermod
+      - "{{ '--add-subuids' if item.item == '/etc/subuid' else '--add-subgids' }}"
+      - "{{ docker_user_offset }}-{{ docker_user_offset + 65535 }}"
+      - dockremap
+  changed_when: true
+  when: ('dockremap:' ~ docker_user_offset ~ ':65536') not in (item.content | b64decode).splitlines()
+  loop: "{{ __docker_ranges.results }}"
+  loop_control:
+    label: "{{ item.item }}"

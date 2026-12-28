@@ -1,0 +1,5 @@
+{{ ansible_managed | comment('c') }}
+// The role updates decides when. /etc/apt/preferences.d/docker decides which versions.
+Unattended-Upgrade::Origins-Pattern {
+    "origin=Docker,label=Docker CE,suite=${distro_codename}";
+};

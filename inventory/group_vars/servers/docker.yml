@@ -1,0 +1,4 @@
+# Root in a container is this user on the server, and user 1000 there is 1001000 here
+# (C1). Always the same range, so that files restored on a new server keep their owner.
+# Used by the roles docker, apps and web, and by verify.
+container_user_offset: 1000000

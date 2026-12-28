@@ -1,0 +1,13 @@
+{
+  "userns-remap": "default",
+  "features": {"containerd-snapshotter": false},
+  "storage-driver": "overlay2",
+  "ip": "127.0.0.1",
+  "default-network-opts": {
+    "bridge": {"com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"}
+  },
+  "log-driver": "json-file",
+  "log-opts": {"max-size": "10m", "max-file": "5"},
+  "live-restore": true,
+  "no-new-privileges": true
+}

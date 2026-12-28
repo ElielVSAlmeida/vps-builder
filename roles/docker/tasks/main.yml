@@ -1,0 +1,29 @@
+- name: Create the user that containers run as (C1)
+  ansible.builtin.include_tasks: users.yml
+
+- name: Install Docker
+  ansible.builtin.include_tasks: install.yml
+
+- name: Look for Docker
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: __docker_program
+
+- name: Note whether the next roles can use it
+  ansible.builtin.set_fact:
+    docker_is_ready: "{{ __docker_program.stat.exists }}"
+
+- name: Finish setting it up
+  when: docker_is_ready
+  block:
+    - name: Restart it if its settings changed, before anything starts a container
+      ansible.builtin.meta: flush_handlers
+
+    - name: Start it now and at boot
+      ansible.builtin.systemd_service:
+        name: docker
+        state: started
+        enabled: true
+
+- name: Clean up every week (R4)
+  ansible.builtin.include_tasks: cleanup.yml

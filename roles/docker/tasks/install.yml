@@ -1,0 +1,61 @@
+- name: Create the folder for its settings
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Before the package: it starts Docker, and a container made without separated users
+# would disappear when they are turned on (C1).
+- name: Choose how Docker works (C1, N3, R1)
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Docker
+
+# Public. From https://download.docker.com/linux/ubuntu/gpg, fingerprint as in Docker's
+# install guide: 9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88
+- name: Trust the key that signs Docker's packages
+  ansible.builtin.copy:
+    src: docker.asc
+    dest: /etc/apt/keyrings/docker.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Choose where packages come from and which versions may install (H2)
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - {src: docker.sources.j2, dest: /etc/apt/sources.list.d/docker.sources}
+    - {src: preferences.j2, dest: /etc/apt/preferences.d/docker}
+    - {src: updates.conf.j2, dest: /etc/apt/apt.conf.d/91vps-builder-docker}
+  loop_control:
+    label: "{{ item.dest }}"
+  register: __docker_sources
+
+- name: See whether Docker was installed before
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: __docker_before
+
+# Also when a run stopped after adding the source, and never read the list.
+- name: Read the list of Docker's packages
+  ansible.builtin.apt:
+    update_cache: true
+  when: __docker_sources is changed or not __docker_before.stat.exists
+
+- name: Install the packages
+  ansible.builtin.apt:
+    name: "{{ __docker_packages | list }}"
+    install_recommends: false
+  # A preview of a server without Docker did not add the source above.
+  ignore_errors: "{{ ansible_check_mode }}"

@@ -1,0 +1,10 @@
+# Containers keep running meanwhile, thanks to live-restore.
+- name: Restart Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    state: restarted
+  register: __docker_restart
+  # unfinished_run also repeats this when a run stopped before Docker was installed.
+  failed_when:
+    - __docker_restart is failed
+    - "'Could not find the requested service' not in __docker_restart.msg"

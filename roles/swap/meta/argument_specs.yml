@@ -1,0 +1,8 @@
+argument_specs:
+  main:
+    short_description: Adds a small swap file for short spikes (R3)
+    options:
+      swap_size:
+        type: str
+        required: true
+        description: Size when it is created, such as 1G. An existing file keeps its size.

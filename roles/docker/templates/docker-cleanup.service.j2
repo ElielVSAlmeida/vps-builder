@@ -1,0 +1,7 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Remove images that no container uses
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker image prune --all --force

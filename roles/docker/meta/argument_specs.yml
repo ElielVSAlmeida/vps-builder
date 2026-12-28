@@ -1,0 +1,14 @@
+argument_specs:
+  main:
+    short_description: Installs Docker with separated users and private ports (C1, N3, R1, R4, H2)
+    description:
+      - Sets docker_is_ready. It is false only in a preview of a server without Docker.
+    options:
+      docker_user_offset:
+        type: int
+        required: true
+        description: First user number on the server for users inside containers.
+      docker_cleanup_time:
+        type: str
+        required: true
+        description: When unused images are removed, as a systemd calendar time.

@@ -1,0 +1,10 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Remove unused images every week
+
+[Timer]
+OnCalendar={{ docker_cleanup_time }}
+Persistent=false
+
+[Install]
+WantedBy=timers.target
