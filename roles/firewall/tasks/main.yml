@@ -43,7 +43,7 @@
 - name: Do the same for containers
   ansible.builtin.include_tasks:
     file: containers.yml
-    apply: {tags: [access]}
+    apply: {tags: [access, apps]}
 
 - name: Turn the firewall on, now and at boot
   community.general.ufw:

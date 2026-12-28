@@ -1,0 +1,12 @@
+# Here and not in the docker role, because handlers run in the order of the roles, and
+# nothing may restart after the tunnel: the connection needs a while to come back.
+# Containers keep running meanwhile, thanks to live-restore.
+- name: Restart Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    state: restarted
+  register: __unfinished_run_docker
+  # The run may have stopped before Docker was installed.
+  failed_when:
+    - __unfinished_run_docker is failed
+    - "'Could not find the requested service' not in __unfinished_run_docker.msg"

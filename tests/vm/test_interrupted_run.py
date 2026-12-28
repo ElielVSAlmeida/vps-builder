@@ -68,6 +68,20 @@ def test_A4_restart_after_an_interrupted_run_is_not_a_lockout() -> None:
     pytest.fail("locked out: public SSH did not open within 150s of the restart")
 
 
+def test_A4_run_for_the_apps_after_an_interrupted_one_keeps_public_ssh_closed() -> None:
+    """It repeats the restart of the tunnel, which starts the undo timer.
+
+    When nothing stopped that timer, SSH was open to the internet five minutes later.
+    """
+    bench.as_root(f"touch {MARKER}")
+    result = bench.apply("--tags", "apps")
+    assert "RUNNING HANDLER [undo_timer : Start the undo timer]" in result.stdout
+    # Before the result of the run, because a timer left running matters more.
+    state = "systemctl is-active vps-undo.timer; systemctl is-enabled vps-undo.timer"
+    assert bench.as_root(f"{state}; true").split() == ["inactive", "disabled"]
+    assert result.returncode == 0, result.stdout[-3000:]
+
+
 def test_A4_lost_restarts_are_repeated() -> None:
     bench.as_root(f"touch {MARKER}")
     result = bench.apply(*ONLY_ACCESS)

@@ -13,17 +13,14 @@
   ansible.builtin.set_fact:
     docker_is_ready: "{{ __docker_program.stat.exists }}"
 
-- name: Finish setting it up
+# Not with a handler: those of later roles would run after the restart of the tunnel, and
+# new settings must be in use before anything starts a container.
+- name: Start it now and at boot, with its current settings
+  ansible.builtin.systemd_service:
+    name: docker
+    state: "{{ 'restarted' if __docker_settings is changed else 'started' }}"
+    enabled: true
   when: docker_is_ready
-  block:
-    - name: Restart it if its settings changed, before anything starts a container
-      ansible.builtin.meta: flush_handlers
-
-    - name: Start it now and at boot
-      ansible.builtin.systemd_service:
-        name: docker
-        state: started
-        enabled: true
 
 - name: Clean up every week (R4)
   ansible.builtin.include_tasks: cleanup.yml

@@ -15,7 +15,7 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Restart Docker
+  register: __docker_settings
 
 # Public. From https://download.docker.com/linux/ubuntu/gpg, fingerprint as in Docker's
 # install guide: 9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88
