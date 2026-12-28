@@ -1,0 +1,55 @@
+__apps_folder: /srv/apps/{{ __apps_app.name }}
+
+# The adaptor of each database that the app needs, plus what the app file says about it.
+__apps_databases: >-
+  {%- set databases = [] -%}
+  {%- for name, limits in __apps_app.needs.items() -%}
+  {%- set bytes = (limits.memory[:-1] | int) * (1073741824 if limits.memory[-1] == 'g' else 1048576) -%}
+  {%- set adaptor = lookup('ansible.builtin.template', role_path ~ '/adaptors/' ~ name ~ '/adaptor.yml',
+                           template_vars={'adaptor_memory_bytes': bytes}) | from_yaml -%}
+  {%- set _ = databases.append({'cpus': 1, 'command': [], 'environment': {}, 'scratch': [], 'files': {}}
+                               | combine(adaptor, limits, {'name': name, 'memory_bytes': bytes})) -%}
+  {%- endfor -%}
+  {{ databases }}
+
+# Paths are inside the folder of the app. The user is a number inside the container.
+__apps_folders: >-
+  {%- set folders = [{'path': 'secrets', 'user': 0}, {'path': 'adaptors', 'user': 0}, {'path': 'data', 'user': 0}] -%}
+  {%- for folder in __apps_app.writable -%}
+  {%- set _ = folders.append({'path': 'data/app' ~ folder, 'user': __apps_app.user}) -%}
+  {%- endfor -%}
+  {%- for database in __apps_databases -%}
+  {%- set _ = folders.append({'path': 'adaptors/' ~ database.name, 'user': 0}) -%}
+  {%- set _ = folders.append({'path': 'data/' ~ database.name, 'user': database.user}) -%}
+  {%- endfor -%}
+  {{ folders }}
+
+# The app and its database each get their own copy of the password, which only they can read.
+__apps_secret_files: >-
+  {%- set files = [] -%}
+  {%- for name in apps_secrets[__apps_app.name] | default({}) -%}
+  {%- set _ = files.append({'path': 'secrets/' ~ name, 'user': __apps_app.user, 'secret': name}) -%}
+  {%- endfor -%}
+  {%- for database in __apps_databases -%}
+  {%- set password = database.name ~ '_password' -%}
+  {%- set _ = files.append({'path': 'adaptors/' ~ database.name ~ '/' ~ password,
+                            'user': database.user, 'secret': password}) -%}
+  {%- endfor -%}
+  {{ files }}
+
+__apps_adaptor_files: >-
+  {%- set files = [] -%}
+  {%- for database in __apps_databases -%}
+  {%- for template in database.files -%}
+  {%- set _ = files.append({'path': 'adaptors/' ~ database.name ~ '/' ~ template | regex_replace('\.j2$', ''),
+                            'user': database.user, 'database': database.name, 'memory_bytes': database.memory_bytes,
+                            'template': role_path ~ '/adaptors/' ~ database.name ~ '/' ~ template}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ files }}
+
+__apps_files_to_keep: >-
+  {{ (__apps_secret_files + __apps_adaptor_files) | map(attribute='path')
+     | map('regex_replace', '^', __apps_folder ~ '/') | list }}
+
+__apps_compose: [docker, compose, --file, "{{ __apps_folder }}/compose.yml"]

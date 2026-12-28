@@ -1,0 +1,16 @@
+- name: Create the folder for all apps
+  ansible.builtin.file:
+    path: /srv/apps
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Start each app
+  ansible.builtin.include_tasks:
+    file: app.yml
+    apply: {tags: [apps]}
+  loop: "{{ apps_list }}"
+  loop_control:
+    loop_var: __apps_app
+    label: "{{ __apps_app.name }}"

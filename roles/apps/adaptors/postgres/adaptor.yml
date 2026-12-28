@@ -4,6 +4,9 @@ port: 5432
 user: 999
 data: /var/lib/postgresql
 scratch: [/tmp, /var/run/postgresql]
+# Its default of 128 MB for shared buffers would fill a small container on its own.
+command: [postgres, -c, "shared_buffers={{ (adaptor_memory_bytes / 4) | int }}B"]
+shared_memory: "{{ (adaptor_memory_bytes / 4) | int }}" # for large queries; Docker gives 64 MB
 environment:
   POSTGRES_USER: app
   POSTGRES_DB: app

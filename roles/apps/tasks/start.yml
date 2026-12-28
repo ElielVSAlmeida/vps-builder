@@ -1,0 +1,68 @@
+- name: Start it and wait until it answers
+  block:
+    - name: Start its databases first
+      community.docker.docker_compose_v2:
+        project_src: "{{ __apps_folder }}"
+        services: "{{ __apps_app.needs | list }}"
+        wait: true
+        wait_timeout: 180
+      when: __apps_app.needs | length > 0
+
+    # Every time, so that a run that stopped halfway cannot lock an app out of its data.
+    - name: Give databases that store their password the current one (S4)
+      ansible.builtin.command:
+        argv: "{{ __apps_compose + ['exec', '--no-TTY', item.name] + item.change_password }}"
+      changed_when: false
+      when: not ansible_check_mode
+      loop: "{{ __apps_databases | selectattr('change_password', 'defined') }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Start the app and its workers
+      community.docker.docker_compose_v2:
+        project_src: "{{ __apps_folder }}"
+        remove_orphans: true
+
+    - name: Look up its address
+      ansible.builtin.command: docker inspect app-{{ __apps_app.name }}-web-1
+      changed_when: false
+      check_mode: false
+      register: __apps_container
+
+    # Like a visitor who came through the web server, because many frameworks refuse a
+    # strange domain, or send plain HTTP to HTTPS.
+    - name: Wait until it is ready
+      ansible.builtin.uri:
+        url: http://{{ __apps_address }}:{{ __apps_app.port }}{{ __apps_app.health }}
+        headers:
+          Host: "{{ __apps_app.domains[0] }}"
+          X-Forwarded-Proto: https
+        follow_redirects: none
+        timeout: 5
+      vars:
+        __apps_network: app-{{ __apps_app.name }}_edge
+        __apps_address: >-
+          {{ (__apps_container.stdout | from_json)[0].NetworkSettings.Networks[__apps_network].IPAddress }}
+      register: __apps_health
+      until: __apps_health.status == 200
+      retries: 30
+      delay: 2
+      when: not ansible_check_mode
+
+  rescue:
+    - name: Read the last lines of its log
+      ansible.builtin.command:
+        argv: "{{ __apps_compose + ['logs', '--no-color', '--tail', '15'] }}"
+      changed_when: false
+      failed_when: false
+      register: __apps_log
+
+    - name: Stop, and say which app did not start
+      ansible.builtin.fail:
+        msg: >-
+          App '{{ __apps_app.name }}' did not start.
+          {{ 'Its health address ' ~ __apps_app.health ~ ' on port ' ~ __apps_app.port ~ ' did not answer 200 within a minute. '
+             if ansible_failed_task.name == 'Wait until it is ready' else '' }}The
+          error was: {{ ansible_failed_result.msg | default('unknown') }}
+
+          Its last log lines: {{ __apps_log.stdout }}

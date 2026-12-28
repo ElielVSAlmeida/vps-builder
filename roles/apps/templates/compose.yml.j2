@@ -1,0 +1,99 @@
+{{ ansible_managed | comment }}
+{# Quotes a value for YAML, and keeps Compose from filling in "$NAME". #}
+{% macro text(value) %}
+{{ (value if value is string else value | to_json) | replace('$', '$$') | to_json(ensure_ascii=False) }}
+{%- endmacro %}
+{% macro mount(source, target, read_only) %}
+      - {type: bind, source: {{ text('./' ~ source) }}, target: {{ text(target) }}, read_only: {{ read_only | to_json }}, bind: {create_host_path: false}}
+{% endmacro %}
+{# Compose sees no difference when only the content of a mounted file changes. This label
+   makes it restart exactly the containers that use a changed file. #}
+{% macro changed_files(folder) %}
+{{ __apps_files.files | selectattr('path', 'in', __apps_files_to_keep)
+   | selectattr('path', 'match', __apps_folder ~ '/' ~ folder ~ '/') | sort(attribute='path') | map(attribute='mtime') | join(' ') | hash('sha256') }}
+{%- endmacro %}
+{# What every container gets, whatever the app file says. #}
+{% macro restricted(part) %}
+    image: {{ text(part.image) }}
+    user: "{{ part.user }}:{{ part.user }}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: {{ part.memory }}
+    cpus: {{ part.cpus }}
+    pids_limit: {{ part.processes }}
+    restart: unless-stopped
+    tmpfs:
+{% for folder in (['/tmp'] + part.scratch) | unique %}
+      - {{ text(folder ~ ':mode=1777') }}
+{% endfor %}
+    environment:
+{% for name, value in part.environment.items() %}
+      {{ name }}: {{ text(value) }}
+{% else %}
+      {}
+{% endfor %}
+{% if part.command %}
+    command:
+{% for word in part.command %}
+      - {{ text(word) }}
+{% endfor %}
+{% endif %}
+{% endmacro %}
+name: app-{{ __apps_app.name }}
+
+services:
+{% for name, container in {'web': {}} | combine(__apps_app.workers) | dictsort %}
+  {{ name }}:
+{{ restricted(__apps_app | combine(container)) }}    init: true # passes on signals, so that it stops quickly
+    healthcheck: {disable: true} # bin/apply and verify ask the app's health address
+    labels: {vps-builder.files: {{ changed_files('secrets') }}}
+    networks: [edge{{ ', private' if __apps_app.needs }}]
+    volumes:
+{% for folder in __apps_app.writable %}
+{{ mount('data/app' ~ folder, folder, false) }}
+{%- endfor %}
+{% for secret in __apps_secret_files if secret.path.startswith('secrets/') %}
+{{ mount(secret.path, '/run/' ~ secret.path, true) }}
+{%- else %}
+      []
+{% endfor %}
+
+{% endfor %}
+{% for database in __apps_databases %}
+  {{ database.name }}:
+{{ restricted(database) }}    labels: {vps-builder.files: {{ changed_files('adaptors/' ~ database.name) }}}
+    networks: [private]
+    healthcheck:
+      test:
+        - CMD
+{% for word in database.ready %}
+        - {{ text(word) }}
+{% endfor %}
+      interval: 10s
+      timeout: 5s
+      start_period: 120s
+      start_interval: 1s
+{% if database.stop_seconds is defined %}
+    stop_grace_period: {{ database.stop_seconds }}s
+{% endif %}
+{% if database.open_files is defined %}
+    ulimits: {nofile: {{ database.open_files }}}
+{% endif %}
+{% if database.shared_memory is defined %}
+    shm_size: {{ database.shared_memory }}
+{% endif %}
+    volumes:
+{{ mount('data/' ~ database.name, database.data, false) }}
+{%- set password = database.name ~ '_password' %}
+{{ mount('adaptors/' ~ database.name ~ '/' ~ password, '/run/secrets/' ~ password, true) }}
+{%- for template, target in database.files.items() %}
+{{ mount('adaptors/' ~ database.name ~ '/' ~ template | regex_replace('\.j2$', ''), target, true) }}
+{%- endfor %}
+
+{% endfor %}
+networks:
+  edge: {driver: bridge} # to the web server and the internet
+{% if __apps_app.needs %}
+  private: {driver: bridge, internal: true} # databases only have this one (N6)
+{% endif %}
