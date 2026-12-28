@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import bench
+import make_config
 import pytest
 
 
@@ -150,6 +151,19 @@ def test_A3_person_named_like_a_system_account_is_refused(
         everyone["people"][1]["name"] = name
 
     config = bench.config_with(tmp_path, EVERYONE, rename_bob)
-    hashes = json.dumps({"people_password_hashes": {"alice": "x", name: "x"}})
-    message = refused(config, "-e", hashes)
+    real_hash = make_config.password_hash("test")
+    hashes = {"people_password_hashes": {"alice": real_hash, name: real_hash}}
+    message = refused(config, "-e", json.dumps(hashes))
     assert f"'{name}' is an account that belongs to the system" in message
+
+
+@pytest.mark.parametrize(
+    "value", ["PASSWORD_HASH", "the-password-itself", "$6$cut$off"]
+)
+def test_A5_something_else_than_a_password_hash_is_refused(value: str) -> None:
+    hashes = {"alice": value, "bob": make_config.password_hash("test")}
+    message = refused(
+        bench.CONFIG, "-e", json.dumps({"people_password_hashes": hashes})
+    )
+    assert "The password hash of 'alice' is not one" in message
+    assert value not in message, "it may be the password itself, so never print it"

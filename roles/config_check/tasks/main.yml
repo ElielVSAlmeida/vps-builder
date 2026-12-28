@@ -45,6 +45,16 @@
       {{ people | map(attribute='name') | difference(people_password_hashes) | join(', ') }}.
     quiet: true
 
+# Never print the value: someone may have typed the password itself.
+- name: Refuse password hashes that are not one, such as the examples (A5)
+  ansible.builtin.assert:
+    that: people_password_hashes[item] is match(__config_check_password_hash)
+    fail_msg: >-
+      The password hash of '{{ item }}' is not one, or a part is missing. Expected what
+      "openssl passwd -6" prints, which starts with $6$ and has more than 90 characters.
+    quiet: true
+  loop: "{{ people | map(attribute='name') }}"
+
 - name: Refuse a person named like the provider's account, which gets deleted (A5)
   ansible.builtin.assert:
     that: provider_user not in people | map(attribute='name')
