@@ -1,0 +1,20 @@
+# Settings for devsec.hardening (H1). Its defaults apply, except for what is listed
+# here, and every line says why.
+
+# People log in with keys. An expired password would block those logins too, and the
+# password is only for sudo and the provider's web console.
+os_auth_pw_max_age: 99999
+
+# Only accounts made by the people role can log in (A3).
+ssh_allow_groups: vps-admins
+
+# The default of 2 locks out anyone whose SSH agent offers a few other keys first.
+# Guessing is not a risk, because only keys are accepted.
+ssh_max_auth_retries: 6
+
+# The firewall limits SSH to the tunnel (A1). Listening only on the tunnel's address
+# would mean no SSH at all when the tunnel does not start.
+ssh_listen_to: ["0.0.0.0", "::"]
+
+# Without this, SSH ignores IPv6 and the undo (A4) could not open it there.
+network_ipv6_enable: true

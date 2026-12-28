@@ -7,3 +7,16 @@
     - {role: config_check, tags: [always]}
     - {role: connection, tags: [always]}
     - {role: server_check, tags: [always]}
+    - {role: package_lists, tags: [access]}
+    # Must come before every role that restarts SSH or the tunnel; see its handlers.
+    - {role: undo_timer, tags: [access]}
+    - {role: people, tags: [access]}
+    - role: baseline_persistence
+    # Settings: inventory/group_vars/servers/hardening.yml
+    - role: devsec.hardening.os_hardening
+    - role: devsec.hardening.ssh_hardening
+    - {role: wireguard, tags: [access]}
+    - {role: firewall, tags: [access]}
+    - {role: ssh_lockdown, tags: [access]}
+    - role: updates
+    - role: logs
