@@ -48,10 +48,10 @@ def apply(*options: str, config: Path = CONFIG) -> Result:
     return run("bin/apply", str(config), *options)
 
 
-def verify(*options: str) -> Result:
+def verify(*options: str, config: Path = CONFIG) -> Result:
     """Run bin/verify, scanning from outside. Example: verify("-k", "A2")"""
     scan = f"ssh -F {BENCH / 'ssh_config'} outside"
-    return run("bin/verify", str(CONFIG), "--scan-through", scan, *options)
+    return run("bin/verify", str(config), "--scan-through", scan, *options)
 
 
 def ssh(address: str, script: str, login: str = "ubuntu", key: str = "key") -> Result:

@@ -30,6 +30,14 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """pytest skips every check when there is no server, and that would count as a pass."""
+    if items and all(item.get_closest_marker("skip") for item in items):
+        raise pytest.UsageError(
+            "found no server: expected at least one in the group 'servers' of inventory.yml"
+        )
+
+
 @dataclass(frozen=True)
 class Server:
     """Runs commands on the server. Example: server.as_root("ufw status")"""

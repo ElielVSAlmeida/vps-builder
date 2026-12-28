@@ -3,6 +3,7 @@
 from typing import Any
 
 import pytest
+from addresses import public_addresses
 from conftest import OutsideScan, Server
 from port_scan import ScanResult
 
@@ -20,22 +21,36 @@ def answers_only_where_allowed(result: ScanResult) -> None:
     assert answered == PUBLIC_PORTS
 
 
+def address_to_scan(server: Server, settings: dict[str, Any], family: int) -> str:
+    """The address in the config. Skips only if the server really has none of this kind."""
+    name = f"public_ipv{family}"
+    if name in settings:
+        return settings[name]
+    shown = server.as_operator(f"ip -{family} -json address show scope global")
+    found = public_addresses(shown)
+    assert (
+        not found
+    ), f"NOT TESTED: the server has {', '.join(found)}, but {name} is not in the config"
+    pytest.skip(f"this server has no public IPv{family} address")
+
+
 def test_A1_N1_ipv4_scan_from_outside(
-    outside_scan: OutsideScan, settings: dict[str, Any]
+    server: Server, outside_scan: OutsideScan, settings: dict[str, Any]
 ) -> None:
-    if "public_ipv4" not in settings:
-        pytest.skip("this server has no public_ipv4 in the config")
-    answers_only_where_allowed(outside_scan.result(settings["public_ipv4"]))
+    address = address_to_scan(server, settings, family=4)
+    answers_only_where_allowed(outside_scan.result(address))
 
 
 def test_A1_N1_ipv6_scan_from_outside(
-    request: pytest.FixtureRequest, outside_scan: OutsideScan, settings: dict[str, Any]
+    request: pytest.FixtureRequest,
+    server: Server,
+    outside_scan: OutsideScan,
+    settings: dict[str, Any],
 ) -> None:
-    if "public_ipv6" not in settings:
-        pytest.skip("this server has no public_ipv6 in the config")
     if request.config.getoption("--accept-no-ipv6-scan"):
         pytest.skip("NOT TESTED: accepted with --accept-no-ipv6-scan")
-    answers_only_where_allowed(outside_scan.result(settings["public_ipv6"]))
+    address = address_to_scan(server, settings, family=6)
+    answers_only_where_allowed(outside_scan.result(address))
 
 
 def test_H5_firewall_blocks_are_in_the_log(
