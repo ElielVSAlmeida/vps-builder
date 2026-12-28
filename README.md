@@ -8,16 +8,17 @@ Turns a fresh Ubuntu 26.04 VPS into a hardened host that runs several Docker app
 
 You need Linux on x86-64, [uv](https://docs.astral.sh/uv/) and Git.
 
-1. Install the pinned tools into `.venv/`:
+1. Install Ansible and its collections into `.venv/` and `collections/`:
 
    ```sh
    uv sync --locked
+   uv run --locked ansible-galaxy collection install --no-deps -r requirements.yml
    ```
 
-2. Install the secret scanner into `.tools/`. It stops if the download does not match the expected checksum:
+2. Install the secret scanner, SOPS and age into `.tools/`. It stops if a download does not match its expected checksum:
 
    ```sh
-   .githooks/install-scanner
+   tools/install
    ```
 
 3. Turn on the commit check. Git does not do this for you when you clone:

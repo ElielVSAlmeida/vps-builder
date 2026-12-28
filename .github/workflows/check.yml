@@ -20,12 +20,14 @@ jobs:
           fetch-depth: 0 # S8 needs the whole history
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Install the secret scanner
-        run: .githooks/install-scanner
+      - name: Install the pinned tools
+        run: tools/install
       - name: Scan the whole history for secrets (S8)
         run: .githooks/scan-history
-      - name: Test the commit check (S5, S7, S8)
+      - name: Test the repo itself (S5, S7, S8, S9)
         run: uv run --locked pytest tests/repo
+      - name: Install the Ansible collections
+        run: uv run --locked ansible-galaxy collection install --no-deps -r requirements.yml
       - name: Lint Ansible
         run: uv run --locked ansible-lint --offline
 
