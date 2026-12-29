@@ -41,9 +41,13 @@ def shared_fresh_server() -> None:
     load_fresh()
 
 
-def restart_web1() -> None:
+# Restarts at once, without ending programs or writing what is still in memory.
+POWER_CUT = "sh -c 'echo b > /proc/sysrq-trigger'"
+
+
+def restart_web1(how: str = "systemctl reboot") -> None:
     before = bench.as_root(BOOT_ID)
-    bench.as_root("systemd-run --on-active=1s systemctl reboot")
+    bench.as_root(f"systemd-run --on-active=1s {how}")
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         time.sleep(2)
