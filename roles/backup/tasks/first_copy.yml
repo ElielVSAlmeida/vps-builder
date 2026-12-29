@@ -1,0 +1,27 @@
+# A copy can hold this lock for as long as its timer allows. Waiting here keeps the short
+# limit below for what it is meant for: a storage that does not answer. No module does this.
+- name: Wait until no other copy is being made
+  ansible.builtin.command: flock --timeout 1200 /run/vps-backup.lock true
+  changed_when: false
+
+# No module knows restic, and this needs the same checks as the timers do.
+- name: Get the storage ready, once (B2, B3)
+  ansible.builtin.command: timeout 2m /usr/local/sbin/vps-backup prepare
+  register: __backup_storage_ready
+  changed_when: "'\"created\"' in __backup_storage_ready.stdout"
+
+# Exit code 3: this server replaces another one, whose backups must be restored first (B6).
+# Repeated until each part was copied once, or a first copy that failed would be forgotten.
+- name: Copy every app now, so that a mistake shows now (B1)
+  ansible.builtin.command: timeout 15m /usr/local/sbin/vps-backup copy
+  register: __backup_first_copy
+  changed_when: true
+  failed_when: __backup_first_copy.rc not in [0, 3]
+  when: >-
+    __backup_written is changed or __backup_storage_ready is changed
+    or (__backup_storage_ready.stdout | from_json).never_copied | length > 0
+
+- name: Tell what has to be restored
+  ansible.builtin.debug:
+    msg: "{{ __backup_first_copy.stdout_lines | select('search', '\"waiting\"') }}"
+  when: __backup_first_copy.rc | default(0) == 3

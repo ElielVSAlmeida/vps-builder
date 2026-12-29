@@ -1,0 +1,29 @@
+argument_specs:
+  main:
+    short_description: Refuses missing or impossible backup settings, before connecting (B1, B2)
+    options:
+      backup_check_apps:
+        type: list
+        elements: dict
+        required: true
+        description: The app files, checked and completed by app_config. Without any, backups are optional.
+      backup_check_storage:
+        type: dict
+        required: true
+        description: The backup_storage of the config repo, or empty.
+        options:
+          url:
+            type: str
+            description: Where the server's own bucket is, in restic's form.
+          key_id:
+            type: str
+            description: Name of a key that can write and hide files, but not delete them (B3).
+          key:
+            type: str
+            no_log: true
+            description: That key.
+      backup_check_password:
+        type: str
+        required: true
+        no_log: true
+        description: The backup_password of the config repo, which encrypts the copies, or empty.

@@ -137,11 +137,11 @@ If your internet connection has no IPv6, that scan cannot run and counts as a fa
 - [ ] **Provider's firewall (N2):** if there is one, deny all inbound traffic except TCP 80, TCP 443, UDP 51820 and ping (ICMP, on IPv4 and IPv6). `bin/verify` uses ping to know that the server is really there when all its ports look closed. Some providers allow whatever no rule matches, so make the last rule deny everything. Many cover only IPv4. **This also blocks the way back in when the tunnel breaks**, so remember where to allow TCP 22 for a moment.
 - [ ] **Offline key copy (S3):** open the copy of `keys.txt` and compare it with the original.
 
-## 7. Put an app on it
+## 7. Get ready for the first app
 
-The server is ready for apps after step 5, but runs none yet. **Do not put real user data on it before backups exist.** They are not built yet.
+The server runs no apps yet. Steps 7 and 8 are needed once, before the first one.
 
-[app-guide.md](app-guide.md) tells how to prepare the app and describe it in `my-servers`. Before the first one, choose how visitors reach your websites, with `web_mode` in `host_vars/web1/main.yml`:
+Choose how visitors reach your websites, with `web_mode` in `host_vars/web1/main.yml`:
 
 | `web_mode` | Who gets in | Choose it when |
 |---|---|---|
@@ -203,6 +203,125 @@ An app's image contains its code, so it should never be public. The server gets 
 
 `bin/verify` asks GitHub what the token may do. It fails if that is more than reading images, or if the token no longer works. An expired token does not stop apps that are running, but a new version or a new server needs it.
 
+## 8. Give the backups a place
+
+Every 20 minutes, the server encrypts the data of all apps and copies it to a storage at another company. `bin/apply` refuses an app until it knows where that is. The steps are for [Backblaze B2](https://www.backblaze.com/cloud-storage), where the first 10 GB are free.
+
+**Each server gets its own bucket, key and password.** Otherwise one hacked server could read the backups of the others.
+
+1. Create a Backblaze account with two-factor login. This account can delete every backup, so its password never goes on a server.
+2. In its web console, open **Application Keys** and create a **master application key**. Then tell the Backblaze command line tool about it, in the `vps-builder` folder. `uvx` downloads the tool and runs it, without installing anything for good:
+
+   ```sh
+   uvx --from b2==5.0.4 b2 account authorize
+   ```
+
+3. Create the bucket. Bucket names are shared by all customers of Backblaze, so pick one that nobody else has:
+
+   ```sh
+   uvx --from b2==5.0.4 b2 bucket create \
+     --lifecycle-rule '{"daysFromHidingToDeleting": 30, "daysFromUploadingToHiding": null, "fileNamePrefix": ""}' \
+     BUCKET allPrivate
+   ```
+
+   The rule deletes a file 30 days after it was **hidden**, and never because it is old. **Do not add a rule that goes by age:** new backups reuse parts of old ones, so it would break all of them.
+
+4. Create the server's key. It can hide files but not delete them, so whoever takes over the server cannot destroy the backups. The web console cannot make such a key, because its "Read and Write" also allows deleting:
+
+   ```sh
+   uvx --from b2==5.0.4 b2 key create --bucket BUCKET web1 listBuckets,listFiles,readFiles,writeFiles
+   ```
+
+   It prints two values: first the `key_id`, then the `key`. It shows the key only this once.
+
+5. Forget the login on your computer again: `uvx --from b2==5.0.4 b2 account clear`
+6. Make a password for the backups with `openssl rand -hex 24`. Then run `sops host_vars/web1/secrets.sops.yml` in `my-servers` and add this. The web console shows the address as the bucket's **Endpoint**:
+
+   ```yaml
+   backup_storage:
+     url: s3:https://s3.REGION.backblazeb2.com/BUCKET
+     key_id: KEY_ID
+     key: KEY
+   backup_password: <password>
+   ```
+
+7. **Save the backup password next to your offline copy of `keys.txt`** (S3). Without it nobody can read the backups, not even you.
+
+`bin/apply` makes the first copies right away, so a mistake shows immediately. On the first Saturday of each month, the server also loads the newest copies into throwaway databases, to prove that they can be restored.
+
+`bin/verify` fails if anything was not copied in the last 45 minutes, if old copies are missing, if the key can delete, or if the monthly test failed. **Run it at least once a week:** nothing else tells you yet when backups stop.
+
+You can go back 24 hours by the hour, 7 days by the day, 4 weeks by the week and 12 months by the month. Personal data that a user asked you to delete therefore stays in old backups for up to 13 months. Say so in your privacy policy.
+
+## 9. Put an app on it
+
+[app-guide.md](app-guide.md) tells how to prepare the app and describe it in `my-servers`.
+
+## Bring data back
+
+```sh
+bin/restore ../my-servers web1 blog
+```
+
+This replaces all data of the app `blog` with the newest backup: its databases and its files. It shows the time of each copy and asks before it changes anything. The app is down meanwhile. If something fails, or the disk has too little room, the app gets the data back that it had before.
+
+**Read the question before you type yes.** If it says `NO COPY` next to a database, that one will be empty afterwards.
+
+| To | Do this |
+|---|---|
+| Go back to an older time | Add `--at "2026-12-29 14:00"`, in the server's time zone. It takes the last copy before that time |
+| Look at the data from before | It stays on the server in `/srv/apps/blog/data-before-TIME`. It takes up disk space until you delete it |
+| Keep the current data of a database that had no copy | After the restore, as root on the server, run `docker compose stop` in `/srv/apps/blog`. Rename `data/clickhouse` to something else, move `data-before-TIME/clickhouse` to `data/clickhouse`, then run `docker compose up -d` |
+| Undo a restore | As root on the server, run `docker compose stop` in `/srv/apps/blog`, rename `data` to something else and `data-before-TIME` to `data`, then run `docker compose up -d` |
+| See all copies | Run `sudo vps-backup list` on the server |
+
+The databases of one app are copied a few seconds apart. After a restore, the newest entries in PostgreSQL can be missing in ClickHouse.
+
+### After you lost a server
+
+You lose what was entered after the last backup, which is about 20 minutes at most if the backups were running.
+
+1. **Take the storage key away from the old server.** A server that you thought was lost can come back, and would then mix its old data into the backups. In Backblaze, open **Application Keys** and delete its key. Then make a new key for the same bucket: steps 2, 4 and 5 of part 8 above. Put its `key_id` and `key` in with `sops host_vars/web1/secrets.sops.yml`.
+2. Rent a new server and follow "Move to a new server" below, without its first step.
+3. When the new one works, delete the old one at the provider, even if it seems to be gone.
+
+### After an attack
+
+Whoever takes over the server can hide the backups, but not delete them. Backblaze deletes a hidden file after 30 days, so **bring them back within 30 days after they were hidden**. Signs of this are a failing `bin/verify`, or a `bin/apply` that says the backups have disappeared.
+
+1. Turn the server off in your provider's web console. Do not use it again: nobody can tell what else was changed on it.
+2. In Backblaze, open **Application Keys** and delete the server's key.
+3. Make a new bucket and a new key for it: steps 2, 3 and 4 of part 8 above. Do not do its step 5 yet, because the next step needs the login.
+4. Make a key for the rescue, which stops working after a day. Then forget the login, with step 5 of part 8:
+
+   ```sh
+   uvx --from b2==5.0.4 b2 key create --duration 86400 rescue listBuckets,listFiles,readFiles,writeFiles
+   ```
+
+5. Install [rclone](https://rclone.org/install/) on your computer. Copy the old bucket to the new one, as it was before the attack. The time is in UTC. If you are not sure when it began, take an earlier time:
+
+   ```sh
+   export RCLONE_S3_PROVIDER=Other RCLONE_S3_NO_CHECK_BUCKET=true
+   export RCLONE_S3_REGION=REGION RCLONE_S3_ENDPOINT=https://s3.REGION.backblazeb2.com
+   export RCLONE_S3_ACCESS_KEY_ID=<rescue key_id>
+   export RCLONE_S3_SECRET_ACCESS_KEY=<rescue key>
+   rclone copy ":s3,version_at='2026-12-29T14:00:00Z':OLD_BUCKET" ":s3:NEW_BUCKET"
+   ```
+
+   Never write to the old bucket. As long as it is unchanged, you can try again with another time.
+
+6. In `secrets.sops.yml`, change `url`, `key_id` and `key` to the new ones. **Keep `backup_password`,** because the old backups were made with it.
+7. The attacker could read every secret on the server, so replace them all in the `.sops.yml` files: the token for images, everything that belongs to its apps, and the server's WireGuard key:
+
+   ```sh
+   wg genkey > ~/wireguard-keys/server.key
+   wg pubkey < ~/wireguard-keys/server.key
+   ```
+
+   The first line makes the new `wireguard_private_key`. The second prints its public key. **Put that as `PublicKey` in the tunnel of each device,** or nobody can log in to the new server.
+8. Follow "Move to a new server" below, without its first step. Add `--at` to `bin/restore` if the attacker may have changed data before hiding the backups.
+9. When the new server works, delete the old one at the provider. Keep the old bucket for a while, in case something is missing.
+
 ## Later changes
 
 | To | Do this |
@@ -232,12 +351,23 @@ A run refuses to remove the key you are logged in with, so this takes two runs:
 
 ### Move to a new server
 
-The new server gets the same WireGuard key, so **do the first step before running anything**. Otherwise the tunnel still leads to the old server, and `bin/apply` configures that one.
+The new server gets the same WireGuard key, so **do the first two steps before running anything**. Otherwise the tunnel still leads to the old server, and `bin/apply` configures that one.
 
-1. On each device, change `Endpoint` to the new server's address, then turn the tunnel off and on.
-2. If the provider has a firewall, allow TCP 22 there until the run is done.
-3. Change the address in `inventory.yml` and run `ssh-keygen -R web1`.
-4. Run `bin/apply`, then `bin/verify`.
+1. If the old server still works, make a last backup there and turn it off, so that nothing is entered in between. The websites are down from here on:
+
+   ```sh
+   sudo docker stop web-caddy-1
+   sudo vps-backup copy
+   ```
+
+   Then turn it off in the provider's web console. **Do not turn it on again once the new server runs,** because it would mix its old data into the backups. Delete it when the new one works.
+2. On each device, change `Endpoint` to the new server's address, then turn the tunnel off and on.
+3. If the provider has a firewall, allow TCP 22 there until the run is done.
+4. Change the address in `inventory.yml` and run `ssh-keygen -R web1`.
+5. Run `bin/apply`. It starts the apps without data. It says that it found older backups and does not copy anything yet, so the empty databases cannot take their place.
+6. Bring everything back with `bin/restore ../my-servers web1`. If there is an app whose old data you do not want, name the others instead, one command for each. For that app, run `bin/restore ../my-servers web1 blog --start-fresh`.
+7. Point the websites to the new server: change the `A` and `AAAA` records of each domain.
+8. Run `bin/verify`.
 
 ## If you cannot log in
 

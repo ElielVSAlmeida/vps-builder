@@ -37,6 +37,13 @@ class App:
         return list(self.databases_by_need.values())
 
     @property
+    def backup_parts(self) -> list[str]:
+        """What is copied on its own. Example: ["blog/postgres", "blog/files"]"""
+        files = ["files"] if self.settings.get("writable") else []
+        needs = self.settings.get("needs") or ()
+        return [f"{self.name}/{part}" for part in [*needs, *files]]
+
+    @property
     def containers(self) -> set[str]:
         workers = self.settings.get("workers") or ()
         own = {f"app-{self.name}-{worker}-1" for worker in workers}

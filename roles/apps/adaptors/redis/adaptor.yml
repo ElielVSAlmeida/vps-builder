@@ -23,3 +23,40 @@ ready: [sh, -c, "redis-cli ping | grep -qE 'PONG|NOAUTH'"]
 login: REDISCLI_AUTH="$PASSWORD" redis-cli -h redis --user app ping | grep -q PONG
 least_memory: 32m
 processes: 50
+
+# Through a file, because "--rdb -" adds 40 bytes to the end, and Redis then refuses the copy.
+copy:
+  - sh
+  - -c
+  - |
+    trap 'rm -f /data/copy.rdb' EXIT
+    export REDISCLI_AUTH="$(cat /run/secrets/redis_password)"
+    redis-cli --rdb /data/copy.rdb >&2 && cat /data/copy.rdb
+# With its log of changes on, Redis reads only that log when it starts, and never a copy.
+# So a Redis without the log reads the copy first, and then writes the log.
+load_while: stopped
+load:
+  - sh
+  - -c
+  - |
+    set -e
+    cat > /data/dump.rdb
+    redis-check-rdb /data/dump.rdb >&2
+    redis-server --port 0 --unixsocket /tmp/load.sock --dir /data --save '' --appendonly no >&2 &
+    ask() { redis-cli -s /tmp/load.sock "$@"; }
+    until ask ping 2>&1 | grep -q PONG; do kill -0 $! && sleep 1; done
+    ask config set appendonly yes >&2
+    until ask info persistence | grep -q 'aof_rewrite_scheduled:0' &&
+      ask info persistence | grep -q 'aof_rewrite_in_progress:0'; do sleep 1; done
+    ask info persistence | grep -q 'aof_last_bgrewrite_status:ok'
+    ask shutdown
+    wait $!
+    rm /data/dump.rdb
+# Without the entries that expire, because they can be gone when the copy is loaded.
+contents:
+  - sh
+  - -c
+  - |
+    export REDISCLI_AUTH="$(cat /run/secrets/redis_password)"
+    found=$(redis-cli -e info keyspace) || exit 1
+    echo "$found" | awk -F '[=,]' '/^db/ { keys += $2 - $4 } END { print keys + 0 }'

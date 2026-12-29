@@ -16,16 +16,17 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
-def load_fresh() -> None:
-    """Restore web1 as the provider delivers it, with the right time.
+# Clocks stand still in a snapshot. Ubuntu refuses package lists that are newer than the
+# clock, and the storage refuses requests that are 15 minutes off. chrony only corrects a
+# jump when it starts. Then wait up to 30 seconds for it.
+CORRECT_CLOCK = "sudo systemctl restart chrony && chronyc waitsync 30 0 0 1"
 
-    Its clock stood still in the snapshot. Ubuntu refuses package lists that are newer than
-    the clock, and it publishes new ones several times a day.
-    """
+
+def load_fresh() -> None:
+    """Restore web1 as the provider delivers it, with the right time."""
     bench.snapshot("load", "fresh")
-    # chrony only corrects a jump when it starts. Then wait up to 30 seconds for it.
-    correct = "sudo systemctl restart chrony && chronyc waitsync 30 0 0 1"
-    bench.ssh(bench.PUBLIC, correct).check_returncode()
+    bench.ssh(bench.PUBLIC, CORRECT_CLOCK).check_returncode()
+    bench.outside(CORRECT_CLOCK).check_returncode()
 
 
 @pytest.fixture
@@ -40,9 +41,13 @@ def shared_fresh_server() -> None:
     load_fresh()
 
 
-def restart_web1() -> None:
+# Restarts at once, without ending programs or writing what is still in memory.
+POWER_CUT = "sh -c 'echo b > /proc/sysrq-trigger'"
+
+
+def restart_web1(how: str = "systemctl reboot") -> None:
     before = bench.as_root(BOOT_ID)
-    bench.as_root("systemd-run --on-active=1s systemctl reboot")
+    bench.as_root(f"systemd-run --on-active=1s {how}")
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         time.sleep(2)
@@ -92,4 +97,5 @@ def install(request: pytest.FixtureRequest) -> None:
 def installed_server(install: None) -> None:
     """web1 after bin/apply and a restart."""
     bench.snapshot("load", "installed")
-    bench.as_root("systemctl restart chrony")  # see load_fresh
+    bench.as_root(CORRECT_CLOCK)
+    bench.outside(CORRECT_CLOCK).check_returncode()

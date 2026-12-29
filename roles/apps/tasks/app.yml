@@ -1,3 +1,16 @@
+# Starting the app now would show visitors half of its data, and the next restore would
+# throw away what they enter (B5).
+- name: Look for a restore that was cut off
+  ansible.builtin.stat:
+    path: "{{ __apps_folder }}/data-being-replaced"
+  register: __apps_cut_off_restore
+
+- name: Refuse to start an app with half of its data
+  ansible.builtin.assert:
+    that: not __apps_cut_off_restore.stat.exists
+    fail_msg: "A restore of {{ __apps_app.name }} was cut off, so its data is incomplete. Run bin/restore for it again."
+    quiet: true
+
 # The files come first. Containers see them through a mount, so nothing here needs to be
 # readable for anyone else on the server.
 - name: Create its folders

@@ -1,0 +1,27 @@
+__backup_check_values:
+  backup_storage.url: "{{ backup_check_storage.url | default('') }}"
+  backup_storage.key_id: "{{ backup_check_storage.key_id | default('') }}"
+  backup_storage.key: "{{ backup_check_storage.key | default('') }}"
+  backup_password: "{{ backup_check_password }}"
+
+# Long enough that the placeholders of the example do not fit either.
+__backup_check_rules:
+  backup_storage.url:
+    pattern: '^s3:https://[a-z0-9.-]+(:[0-9]+)?/[^/\s]+$'
+    expected: >-
+      s3:https://, then the address of the storage and the bucket, such as
+      s3:https://s3.eu-central-003.backblazeb2.com/BUCKET
+  backup_storage.key_id:
+    pattern: '^\S{8,}$'
+    expected: the name of the key, which Backblaze calls keyID
+  backup_storage.key:
+    pattern: '^\S{20,}$'
+    expected: the key itself, at least 20 characters without spaces
+  backup_password:
+    pattern: '^\S{20,}$'
+    expected: 'at least 20 characters without spaces, such as what "openssl rand -hex 24" prints'
+
+# Of all servers in the config repo that have one.
+__backup_check_urls: >-
+  {{ groups.all | map('extract', hostvars) | selectattr('backup_storage', 'defined')
+     | map(attribute='backup_storage') | selectattr('url', 'defined') | map(attribute='url') }}

@@ -1,5 +1,6 @@
 """S9: people copy these examples, so they must have the settings the tests prove."""
 
+import re
 from typing import Any
 
 import pytest
@@ -15,7 +16,11 @@ ONLY_FOR_THE_TEST_MACHINES = {
     "cloudflare_addresses",
     "web_acme_directory",
     "web_acme_root",
+    "backup_storage_ca",
 }
+# Commented out in the example, because a server without apps does not need them.
+WAITS_FOR_THE_FIRST_APP = re.compile(r"^# ((?:  )?(?:- \{|[a-z_]+: ?).*)$", re.M)
+NOT_IN_THE_TEST_CONFIG = {"registry_logins"}  # tests/vm/test_example_app.py adds it
 
 
 def names_in(value: Any) -> Any:
@@ -55,8 +60,22 @@ def test_S9_example_has_the_same_settings(
     for file, settings in tested.items():
         if file.startswith("apps/"):
             continue
-        example = yaml.safe_load((EXAMPLE_CONFIG / file).read_text())
+        text = (EXAMPLE_CONFIG / file).read_text()
+        if file.endswith(".sops.yml"):
+            text = WAITS_FOR_THE_FIRST_APP.sub(r"\1", text)
+        example = yaml.safe_load(text)
+        for name in NOT_IN_THE_TEST_CONFIG:
+            example.pop(name, None)
         assert names_in(example) == names_in(settings), file
+
+
+def test_S9_example_works_before_the_first_app() -> None:
+    """What is commented out would otherwise be refused as placeholders."""
+    text = (EXAMPLE_CONFIG / "host_vars/web1/secrets.sops.yml").read_text()
+    assert yaml.safe_load(text).keys() == {
+        "wireguard_private_key",
+        "people_password_hashes",
+    }
 
 
 def test_S9_example_app_uses_settings_that_are_tested(

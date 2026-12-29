@@ -1,0 +1,87 @@
+- name: Install the backup tool
+  ansible.builtin.apt:
+    name: [restic, curl]
+
+- name: Create its folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /usr/local/lib/vps-backup, mode: "0755"}
+    - {path: /usr/local/lib/vps-backup/vps_backup, mode: "0755"}
+    - {path: /etc/vps-backup, mode: "0700"} # holds the key and the password
+    - {path: /var/lib/vps-backup, mode: "0700"}
+    - {path: /var/cache/vps-backup, mode: "0700"}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Install the program that makes the copies
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /usr/local/lib/vps-backup/vps_backup/{{ item | basename }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ lookup('ansible.builtin.fileglob', 'vps_backup/*.py', wantlist=True) | sort }}"
+  loop_control:
+    label: "{{ item | basename }}"
+
+- name: Make it a command
+  ansible.builtin.template:
+    src: vps-backup.j2
+    dest: /usr/local/sbin/vps-backup
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Trust the storage's own authority, for tests
+  ansible.builtin.copy:
+    content: "{{ backup_storage_ca }}"
+    dest: "{{ __backup_authority }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: backup_storage_ca | length > 0
+
+- name: Write what to copy, and how to reach the storage (B2)
+  ansible.builtin.copy:
+    content: "{{ __backup_settings | to_nice_json }}"
+    dest: /etc/vps-backup/settings.json
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  register: __backup_written
+
+- name: Make the first copies
+  ansible.builtin.include_tasks:
+    file: first_copy.yml
+    apply: {tags: [apps]}
+  when: not ansible_check_mode
+
+- name: Copy and clean up by themselves
+  ansible.builtin.include_tasks:
+    file: timer.yml
+    apply: {tags: [apps]}
+  loop:
+    - name: vps-backup
+      what: Copy every app to the storage
+      command: copy
+      time: "{{ backup_copy_times }}"
+      limit: 15min # without a limit, restic waits for a storage that refuses it
+    - name: vps-backup-clean
+      what: Hide copies that are no longer needed
+      command: clean
+      time: "{{ backup_clean_time }}"
+      limit: 1h
+    - name: vps-backup-rehearse
+      what: Load the newest copies somewhere else, to prove that they work
+      command: rehearse
+      time: "{{ backup_rehearse_time }}"
+      limit: 85min # before the restart after updates
+  loop_control:
+    loop_var: __backup_timer
+    label: "{{ __backup_timer.name }}"

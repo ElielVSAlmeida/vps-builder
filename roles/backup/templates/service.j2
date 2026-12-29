@@ -1,0 +1,19 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description={{ __backup_timer.what }}
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vps-backup {{ __backup_timer.command }}
+TimeoutStartSec={{ __backup_timer.limit }}
+# The apps come first.
+Nice=10
+CPUWeight=20
+IOWeight=20
+# It only reads the apps, and writes its own notes.
+ProtectSystem=strict
+ReadWritePaths=/run /var/lib/vps-backup /var/cache/vps-backup
+PrivateTmp=true
+NoNewPrivileges=true

@@ -1,0 +1,20 @@
+# Never print a value, also when it is wrong: someone may have mixed up the fields. A
+# failed loop prints its item, so it goes over the names only.
+- name: Refuse missing or impossible backup settings (B1, B2)
+  ansible.builtin.assert:
+    that: __backup_check_values[item] is match(__backup_check_rules[item].pattern)
+    fail_msg: >-
+      {{ inventory_hostname }} has no usable {{ item }} in its encrypted file. Expected
+      {{ __backup_check_rules[item].expected }}. A server with apps needs a place for their backups:
+      see docs/setup.md, step 8. Nothing was changed.
+    quiet: true
+  loop: "{{ __backup_check_rules | list }}"
+  when: backup_check_apps | length > 0 or backup_check_storage | length > 0
+
+- name: Refuse one storage for two servers (B2)
+  ansible.builtin.assert:
+    that: __backup_check_urls | length == __backup_check_urls | unique | length
+    fail_msg: >-
+      Two servers have the same backup_storage.url. Each needs its own bucket and key, or one
+      hacked server could read and hide the backups of the other.
+    quiet: true

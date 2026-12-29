@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 PROJECT = Path(__file__).resolve().parents[2]
 SERVER_TUNNEL_ADDRESS = "10.90.0.1"
+STORAGE_BUCKET = "https://192.0.2.20:7070/web1"
 DEVICES = {"alice": {"laptop": 2, "phone": 3}, "bob": {"laptop": 4}}
 
 type Settings = dict[str, Any]
@@ -93,6 +94,18 @@ def web_settings(authority: str) -> Settings:
     }
 
 
+def backup_settings() -> Settings:
+    """The limited key of the stand-in for Backblaze, which can hide files but not delete."""
+    return {
+        "backup_storage": {
+            "url": f"s3:{STORAGE_BUCKET}",
+            "key_id": "server-web1",
+            "key": secrets.token_hex(20),
+        },
+        "backup_password": secrets.token_hex(24),
+    }
+
+
 def settings(
     bench: Path, server_key: WireguardKey, password: str, authority: str
 ) -> dict[str, Settings]:
@@ -110,12 +123,14 @@ def settings(
             "time_zone": "America/Sao_Paulo",
             "wireguard_address": SERVER_TUNNEL_ADDRESS,
             **web_settings(authority),
+            "backup_storage_ca": authority,
         },
         "host_vars/web1/secrets.sops.yml": {
             "wireguard_private_key": server_key.private,
             "people_password_hashes": {
                 name: password_hash(password) for name in DEVICES
             },
+            **backup_settings(),
         },
         **sample_apps.files("web1"),
     }
@@ -136,6 +151,21 @@ def outside_network(bench: Path, server_key: WireguardKey) -> Settings:
     }
 
 
+def save_storage_keys(bench: Path, server: Settings) -> None:
+    """For the stand-in for Backblaze: the owner's key, and the limited one of the server."""
+    owner = {"ROOT_ACCESS_KEY": "owner", "ROOT_SECRET_KEY": secrets.token_hex(20)}
+    values = {
+        **owner,  # the names that the storage program reads
+        "OWNER_KEY_ID": owner["ROOT_ACCESS_KEY"],
+        "OWNER_KEY": owner["ROOT_SECRET_KEY"],
+        "SERVER_KEY_ID": server["key_id"],
+        "SERVER_KEY": server["key"],
+        "BUCKET": STORAGE_BUCKET,
+    }
+    lines = [f"{name}={value}\n" for name, value in values.items()]
+    (bench / "storage.env").write_text("".join(lines))
+
+
 def build(bench: Path) -> None:
     """Write bench/config, encrypted like a real one, and the keys to use it."""
     age_key = bench / "age.txt"
@@ -150,6 +180,8 @@ def build(bench: Path) -> None:
 
     config = bench / "config"
     files = settings(bench, server_key, password, authority.pem)
+    server_secrets = files["host_vars/web1/secrets.sops.yml"]
+    save_storage_keys(bench, server_secrets["backup_storage"])
     for name, values in files.items():
         (config / name).parent.mkdir(parents=True, exist_ok=True)
         (config / name).write_text(yaml.safe_dump(values, sort_keys=False))

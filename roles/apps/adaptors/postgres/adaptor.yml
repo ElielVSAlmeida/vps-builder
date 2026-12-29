@@ -27,3 +27,31 @@ change_password:
   - >-
     echo "ALTER USER app PASSWORD :'new'" | psql --quiet --username=app
     --set=ON_ERROR_STOP=1 --set=new="$(cat /run/secrets/postgres_password)"
+
+# pg_dump copies one database and no users. Better no copy than one with a part missing.
+copy:
+  - sh
+  - -c
+  - |
+    others=$(psql --quiet --no-align --tuples-only --username=app --command="
+      SELECT datname FROM pg_database WHERE NOT datistemplate AND datname NOT IN ('app', 'postgres')
+      UNION ALL SELECT rolname FROM pg_roles WHERE rolname <> 'app' AND rolname !~ '^pg_'") || exit 1
+    # Every PostgreSQL has a database 'postgres', which an app can use by mistake.
+    strays=$(psql --quiet --no-align --tuples-only --username=app --dbname=postgres --command="
+      SELECT 'postgres.' || tablename FROM pg_tables
+      WHERE schemaname NOT IN ('pg_catalog', 'information_schema')") || exit 1
+    if [ -n "$others$strays" ]; then
+      echo "only the database and user 'app' can be copied, but there is also:" $others $strays >&2
+      exit 1
+    fi
+    exec pg_dump --username=app --dbname=app
+load: [psql, --quiet, --username=app, --set=ON_ERROR_STOP=1, --single-transaction, --output=/dev/null]
+# How many tables have rows. Counting the rows themselves would read the whole database.
+contents:
+  - sh
+  - -c
+  - |
+    found=$(echo "SELECT format('SELECT 1 FROM %I.%I LIMIT 1', schemaname, tablename) FROM pg_tables
+      WHERE schemaname NOT IN ('pg_catalog', 'information_schema') \gexec" |
+      psql --quiet --no-align --tuples-only --username=app --set=ON_ERROR_STOP=1) || exit 1
+    echo "$found" | grep -c 1 || true # grep fails when it counts 0

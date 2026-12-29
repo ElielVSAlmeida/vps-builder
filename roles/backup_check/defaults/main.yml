@@ -1,0 +1,3 @@
+backup_check_apps: "{{ app_config_apps }}"
+backup_check_storage: "{{ backup_storage | default({}) }}"
+backup_check_password: "{{ backup_password | default('') }}"

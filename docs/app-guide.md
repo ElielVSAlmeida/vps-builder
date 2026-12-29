@@ -102,6 +102,13 @@ Ask for a database in the app file. The app gets its own, which nothing else can
 
 **Background jobs** are workers: the same image with another command, running next to the website. A job that runs on a schedule keeps the schedule itself, for example `[sh, -c, "while true; do node report.js; sleep 3600; done"]`. `cron` does not work, because it needs root.
 
+**Backups** happen by themselves every 20 minutes. They include every database under `needs` and every folder under `writable`, but nothing under `scratch`. What the app has to do for it:
+
+- **In PostgreSQL, use only the database `app` and the user `app`.** If the app creates another one, its backups fail until that is gone. Several schemas in the database are fine.
+- **Do not count on two databases matching to the second.** They are copied a few seconds apart, so after a restore the newest entries in PostgreSQL can be missing in ClickHouse. Make it possible to fill in what is missing, or live with the gap.
+- **Write a file under a temporary name, then rename it.** A backup can run at any moment, and would otherwise contain half of it.
+- **Deleted personal data stays in old backups for up to 13 months.** Say so in your privacy policy. After a restore, delete it again.
+
 Another kind of database is a new folder in `roles/apps/adaptors` of vps-builder. The `README.md` there tells how.
 
 ## 5. Try it, then put it on the server
@@ -292,7 +299,7 @@ Look for each of these in the app, its `Dockerfile` and its Compose file.
 | Has a password in the image or in git | Take it out, **and replace the password**: it stays in the history |
 | Brings its own database in Compose | Remove it there and use `needs`. Change its address to `postgres`, `redis` or `clickhouse` |
 | Shares one database with other apps | Give it its own, and copy its data over |
-| Keeps its data in SQLite | Change it to `postgres`. Backups will copy files while the app is running, and an SQLite file copied in the middle of a change can be broken |
+| Keeps its data in SQLite | Change it to `postgres`. Backups copy files while the app is running, and an SQLite file copied in the middle of a change can be broken |
 | Uses MySQL or MariaDB | Change it to `postgres`, or add an adaptor for it first |
 | Saves uploads next to the code | Move them to a folder such as `/data`, and list it under `writable` |
 | Writes caches, sessions or compiled templates | List these folders under `scratch` |
@@ -375,6 +382,7 @@ This app runs on a server built with vps-builder. `app-guide.md` has the rules; 
 - Go through part 8 for every change that touches logins, users' data, uploads or payments.
 - One HTTP port on 0.0.0.0, a health address without a login, and a clean stop on SIGTERM.
 - Databases are reached by name (`postgres:5432`, `redis:6379`, `clickhouse:8123`) as user `app`. Keep trying to connect.
+- In PostgreSQL, never create another database or user: only the database `app` is backed up. Write files under a temporary name, then rename them.
 - Background jobs are workers with their own command, never cron.
 - Prove a change with `docker compose up --build` and the checklist in part 5. If something needs a rule to be loosened, stop and ask.
 ```
