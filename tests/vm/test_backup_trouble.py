@@ -64,8 +64,9 @@ def test_B1_storage_that_is_away_does_not_stop_the_apps() -> None:
 
     state = bench.as_root(f"systemctl start {UNIT} || systemctl is-failed {UNIT}")
     assert state == "failed\n"
-    left = bench.as_root("pgrep --list-full restic || echo none")
-    assert left == "none\n"
+    # The hourly upload of the logs may hang too. It has its own service, limit and lock.
+    of_apps = "pgrep --list-full restic | grep --invert-match -e '--tag archive'"
+    assert bench.as_root(f"{of_apps} || echo none") == "none\n"
     for page in ("blog.example.com/healthz", "shop.example.com/healthz"):
         assert bench.fetch(f"https://{page}", "--fail").returncode == 0
 
