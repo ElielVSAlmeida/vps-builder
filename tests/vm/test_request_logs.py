@@ -29,7 +29,7 @@ def line_of(request_id: str) -> dict[str, Any]:
 
 
 def test_M4_a_visit_has_one_id_for_the_server_and_the_app() -> None:
-    chosen = ("-H", "X-Request-ID: chosen-by-the-visitor")
+    chosen = ("-H", "X-Request-ID: chosen-by-the-visitor", *bench.AS_VISITOR)
     answer = bench.fetch(f"{BLOG}/report?token={SECRET}", *chosen, *SECRETIVE)
     request_id = json.loads(answer.stdout)["request_id"]
     assert request_id and request_id != "chosen-by-the-visitor"
@@ -40,7 +40,7 @@ def test_M4_a_visit_has_one_id_for_the_server_and_the_app() -> None:
     assert line["status"] == 200
     assert 0 < line["duration"] < 40
     assert line["request"]["uri"] == "/report"
-    assert line["request"]["client_ip"] == "192.0.2.20", "the visitor, not Cloudflare"
+    assert line["request"]["client_ip"] == bench.VISITOR, "not Cloudflare's address"
 
 
 @pytest.mark.parametrize("page", ["healthz", "crash", "missing/../healthz"])

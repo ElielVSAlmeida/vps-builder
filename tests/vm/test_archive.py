@@ -15,7 +15,6 @@ import pytest
 
 pytestmark = pytest.mark.usefixtures("installed_server")
 
-VISITOR = "192.0.2.20"  # the machine "outside"
 NOW = "systemctl start vps-archive-collect vps-archive-upload"
 
 
@@ -41,7 +40,7 @@ def read(folder: Path, day: str) -> list[dict[str, Any]]:
 
 def test_M9_M10_a_day_has_everything_once_and_no_visitor(tmp_path: Path) -> None:
     bench.fetch("https://blog.example.com/healthz").check_returncode()
-    bench.fetch("https://blog.example.com/only-this-once")
+    bench.fetch("https://blog.example.com/only-this-once", *bench.AS_VISITOR)
     bench.as_root("logger --tag=marker 'from 192.0.2.77'")
     for _ in range(2):  # the second one finds nothing of this again
         bench.as_root(NOW)
@@ -56,7 +55,7 @@ def test_M9_M10_a_day_has_everything_once_and_no_visitor(tmp_path: Path) -> None
     assert len(visits) == 1
     assert visits[0]["request"]["client_ip"] == "192.0.2.0"
     apps = [entry["text"] for entry in texts if "app" in entry]
-    assert not any(VISITOR in text for text in apps)
+    assert not any(bench.VISITOR in text for text in apps)
 
     # Whoever tried to get in is no visitor.
     marked = [entry for entry in texts if entry.get("program") == "marker"]

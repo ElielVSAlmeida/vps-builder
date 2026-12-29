@@ -58,12 +58,13 @@ def test_M4_lines_arrive_with_the_name_of_their_app() -> None:
 
 
 def test_M4_one_search_shows_the_story_of_a_visit() -> None:
-    answer = bench.fetch(f"{BLOG}/report?token=do-not-keep-this")
+    page = f"{BLOG}/report?token=do-not-keep-this"
+    answer = bench.fetch(page, *bench.AS_VISITOR)
     request_id = json.loads(answer.stdout)["request_id"]
     asked = f'{{app="blog"}} |= "{request_id}"'
     labels, line = wait_for(lambda: watched.lines(asked), "visit")[0]
     assert labels["container"] == "caddy"
-    assert json.loads(line)["request"]["client_ip"] == "192.0.2.20"
+    assert json.loads(line)["request"]["client_ip"] == bench.VISITOR
     assert not watched.lines('{container="caddy"} |= "do-not-keep-this"')
 
 

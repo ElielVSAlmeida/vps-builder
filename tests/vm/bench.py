@@ -16,6 +16,10 @@ INSTALL_LOG = BENCH / "install.log"
 PUBLIC = "192.0.2.10"
 PUBLIC_IPV6 = "2001:db8::10"
 TUNNEL = "10.90.0.1"
+VISITOR = "192.0.2.20"
+# Otherwise a visitor is 127.0.0.1, because our Cloudflare runs on the same machine. In a
+# log, that looks the same as a web server that wrote down its own address by mistake.
+AS_VISITOR = ("--interface", VISITOR)
 
 type Result = subprocess.CompletedProcess[str]
 
