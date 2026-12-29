@@ -19,6 +19,10 @@ KEEP = [
     "--keep-within-weekly=28d",
     "--keep-within-monthly=12m",
 ]
+# Marks what vps-archive saves: logs and numbers, of which the last one of a day has all of
+# the day before (M9).
+ARCHIVE = "archive"
+KEEP_ARCHIVES = ["--keep-within-daily=13m"]
 NOTHING_THERE = 10  # restic's exit code when the storage was never prepared
 
 
@@ -76,7 +80,7 @@ class Restic:
 
     def restore_folder(self, copy: Copy, folder: Path) -> None:
         """Bring back what save_folder() saved, with its owners and rights."""
-        self._restic(["restore", f"{copy.id}:{folder}", "--target", str(folder)])
+        self.ask(["restore", f"{copy.id}:{folder}", "--target", str(folder)])
 
     def read_folder(self, copy: Copy, folder: Path) -> None:
         """Read back all that save_folder() saved, without using any disk space."""
@@ -90,20 +94,33 @@ class Restic:
     def size(self, copy: Copy) -> int:
         """How many bytes it has once it is restored, which is more than it takes here."""
         measure = ["stats", "--json", "--mode=restore-size", copy.id]
-        return int(json.loads(self._restic(measure))["total_size"])
+        return int(json.loads(self.ask(measure))["total_size"])
 
     def copies(self) -> list[Copy]:
         """Every copy that is still there, in no particular order."""
-        snapshots = json.loads(self._restic(["snapshots", "--json"]))
+        snapshots = json.loads(self.ask(["snapshots", "--json"]))
         return [copy for copy in map(Copy.parse, snapshots) if copy]
 
     def clean(self) -> None:
-        """Hide the copies that are no longer needed. This key cannot delete them (B3)."""
-        self._restic(["forget", "--group-by", "tags", *KEEP, "--prune"])
+        """Hide what is no longer needed. This key cannot delete it (B3).
+
+        Not "forget --prune", which leaves the storage alone if that command itself finds
+        nothing to forget.
+        """
+        self.ask(["forget", "--group-by", "tags", *KEEP, "--keep-tag", ARCHIVE])
+        self.ask(["forget", "--group-by", "tags", *KEEP_ARCHIVES, "--tag", ARCHIVE])
+        self.ask(["prune"])
+
+    def dump(self, snapshot: str, path: str, command: list[str]) -> None:
+        """Give one file from the storage to a command."""
+        source = [*self._patient, "dump", snapshot, path]
+        sent, received = self._programs.pipe(source, command, self._environment)
+        self._checked(f"{command[0]}, which gets {path},", received)
+        self._checked(f"{path}: restic dump", sent)
 
     def unlock(self) -> None:
         """Remove the lock of a run that a restart cut off. Keeps locks that are in use."""
-        self._restic(["unlock"])
+        self.ask(["unlock"])
 
     def identity(self) -> str | None:
         """The number restic gave this storage, or None if there is nothing yet."""
@@ -113,15 +130,16 @@ class Restic:
         return json.loads(self._checked("restic cat", answer))["id"]
 
     def create(self) -> None:
-        self._restic(["init"])
+        self.ask(["init"])
 
     def _backup(self, app: str, part: str, source: list[str]) -> None:
-        self._restic(["backup", "--tag", f"app={app},part={part}", *source])
+        self.ask(["backup", "--tag", f"app={app},part={part}", *source])
 
     def _run(self, words: list[str]) -> subprocess.CompletedProcess[str]:
         return self._programs.run([*self._patient, *words], self._environment)
 
-    def _restic(self, words: list[str]) -> str:
+    def ask(self, words: list[str]) -> str:
+        """What restic prints for a command. Example: storage.ask(["snapshots"])"""
         return self._checked(f"restic {words[0]}", self._run(words))
 
     @staticmethod

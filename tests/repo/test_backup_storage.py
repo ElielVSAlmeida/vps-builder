@@ -64,10 +64,19 @@ def test_B1_output_of_a_command_is_saved_only_if_the_command_worked() -> None:
 def test_B4_cleaning_keeps_copies_by_age_and_part() -> None:
     restic, programs = storage()
     restic.clean()
-    command = " ".join(programs.commands[-1])
+    command = " ".join(programs.commands[0])
     for kept in ("hourly=24h", "daily=7d", "weekly=28d", "monthly=12m"):
         assert f"--keep-within-{kept}" in command
     assert "--group-by tags" in command
+
+
+def test_M9_cleaning_keeps_an_archive_of_every_day_for_13_months() -> None:
+    restic, programs = storage()
+    restic.clean()
+    apps, archives, prune = (" ".join(command) for command in programs.commands)
+    assert "--keep-tag archive" in apps, "the rules of the apps would keep only some"
+    assert "--keep-within-daily=13m --tag archive" in archives
+    assert prune.endswith("prune")
 
 
 def test_B1_failure_tells_what_restic_said() -> None:
