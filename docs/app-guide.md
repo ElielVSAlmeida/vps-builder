@@ -301,11 +301,11 @@ release:
     -----END PUBLIC KEY-----
 ```
 
-GitHub makes and signs these versions, at every push to `main`. The file `deploy-workflow/README.md` in the `vps-builder` folder tells how to make the key and which workflow to add to the app's repo. Publish the first version before you run `bin/apply` with `release`.
+GitHub makes and signs these versions, at every push to `main`. The file `deploy-workflow/README.md` in the `vps-builder` folder tells how to make the key and which workflow to add to the app's repo. Publish the first version before you run `bin/apply` with `release`. If that version does not start, publish a fixed one and run `bin/apply` again.
 
 - **Only what you signed runs.** The signature names the app, so the key of one app cannot release another. An older version is refused too.
 - **A backup comes first.** Then the new version has a minute to answer 200 at the health address. If it does not, the server starts the old one again and never tries that version a second time.
-- **Visitors wait a second or two** while the container is replaced. They see no error.
+- **Visitors wait a second or two** while the container is replaced. They see no error, as long as the app finishes the requests it already has when it is told to stop (SIGTERM).
 - **To go back by hand,** run `bin/rollback ../my-servers web1 blog` in the `vps-builder` folder. The app stays on that version until you publish a newer one.
 - **The database does not go back with it.** So every change to its tables must also work with the version before. To remove or rename a column, first publish a version that no longer uses it, and remove it in the next one.
 
@@ -360,7 +360,7 @@ sudo docker exec -it web-caddy-1 caddy hash-password
 
 - **The app never sees this password.** Its own logins, if it has any, work as always, unless they use the header `Authorization`: the server removes that one. Programs that send this header, such as a phone app, cannot get in. Leave `login` out for those.
 - **To try an A/B test,** give the copy the same `ab_test`. Open `https://staging.example.com/.ab/b` to see version b, and `/.ab/a` to go back.
-- **To publish what you tried,** start the workflow `promote` by hand. The real app then gets exactly the same image, without a new build. See `deploy-workflow/README.md`.
+- **To publish what you tried,** start the workflow `promote` by hand, and name the commit that you tried. The real app then gets exactly the same image, without a new build. See `deploy-workflow/README.md`.
 - **Never load real user data into it.** It is easier to make a mistake there.
 
 ## 6. An app that exists already

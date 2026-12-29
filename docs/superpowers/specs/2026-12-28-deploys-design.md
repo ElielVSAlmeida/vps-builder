@@ -40,7 +40,7 @@ Every minute a timer asks the registry which digest the app's tag points to. The
 1. checks the signature with that app's own public key, and that the name and tag fit and the number is higher than the last one. Otherwise it stops and keeps the current version;
 2. downloads the image;
 3. makes a backup. If that fails, there is no deploy;
-4. starts the new version of the website and its workers. That takes about two seconds, and the web server lets visitors wait that long instead of showing them an error;
+4. starts the new version of the website and its workers. That takes about two seconds, and the web server lets visitors wait that long instead of showing them an error. It only tries again while nothing answers. A request that the old version already had is not sent twice, because one that crashes the app would then do so again and again;
 5. asks the health address for up to 60 seconds. If there is no good answer, it starts the previous version again and never tries this release a second time;
 6. writes down the commit, digest, time and result.
 
@@ -50,7 +50,11 @@ The rules for the container come from `my-servers` and never from the image, so 
 
 ### Who decides which version runs
 
-The server keeps the current digest in a file of its own. `bin/apply` creates that file for a new app and never changes it afterwards. Without this, the next `bin/apply` would bring back an old version.
+The server keeps the current digest in a file of its own. `bin/apply` chooses the first version of a new app and never changes one that was healthy once. Without this, the next `bin/apply` would bring back an old version.
+
+- **A first version that does not work** makes room: publish a fixed one and run `bin/apply` again.
+- **A tag or app that is no longer followed** is forgotten, except for its last number. If an A/B test or a staging copy comes back months later, it starts with the newest release.
+- **An app of which one version has no release yet** gets no deploys until `bin/apply` went through, because Docker needs an image for each version.
 
 ### Going back (P5)
 
@@ -126,7 +130,7 @@ login: {user: owner}                    # the password's hash is a secret, as ev
 - **Nothing is shared with the real app:** other databases, files and passwords, and the two cannot reach each other (C1). So real user data has no reason to be there.
 - **A login stands in front of it.** The web server asks for it and does not pass it on to the app. Programs that send their own `Authorization` header, such as a phone app, cannot get past it, so leave `login` out for those.
 - **Trying an A/B test:** the same `ab_test` block works here. On an app with a login, the addresses `/.ab/a` and `/.ab/b` choose a version, so the owner can look at each one without waiting for luck. The real site does not have these addresses.
-- **Promoting:** with staging, a push to `main` publishes for `staging`. When it is good, the owner starts **Release** in the app repo's GitHub Actions. That signs the same image for `release`, without building it again, so what was tried is what goes live. This is also the approval by hand. An app without staging releases straight from `main`.
+- **Promoting:** with staging, a push to `main` publishes for `staging`. When it is good, the owner starts **promote** in the app repo's GitHub Actions and names the commit that was tried. That signs the same image for `release`, without building it again, so what was tried is what goes live. If `staging` points to another commit by then, it stops. This is also the approval by hand. An app without staging releases straight from `main`.
 
 A staging copy takes as much memory as the app. To save it, delete the file and run `bin/apply` when it is not needed. Its data stays until the owner removes it, as with every app.
 
