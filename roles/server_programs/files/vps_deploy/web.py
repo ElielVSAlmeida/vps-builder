@@ -39,7 +39,8 @@ class StayHere(urllib.request.HTTPRedirectHandler):
 class RealWeb:
     """Example: RealWeb().ask("GET", "https://blog.example.com/healthz", {}).status"""
 
-    def __init__(self) -> None:
+    def __init__(self, patience: float = PATIENCE) -> None:
+        self._patience = patience
         # No proxy either: the answers are for this server alone.
         no_proxy = urllib.request.ProxyHandler({})
         self._opener = urllib.request.build_opener(StayHere, no_proxy)
@@ -48,7 +49,7 @@ class RealWeb:
         """Every status is an answer, also an error."""
         question = urllib.request.Request(address, method=method, headers=headers)
         try:
-            with self._opener.open(question, timeout=PATIENCE) as reply:
+            with self._opener.open(question, timeout=self._patience) as reply:
                 return self._read(reply)
         except urllib.error.HTTPError as reply:
             with reply:
