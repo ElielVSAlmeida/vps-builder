@@ -25,7 +25,8 @@ It runs from the operator's computer over SSH. It never changes that computer.
 **Non-goals**
 
 - Building the websites, or fixing flaws in their code.
-- Kubernetes, Docker Swarm, or running one app across several servers.
+- Kubernetes, Docker Swarm, or running one app across several servers. Separate copies are fine, for example one server per country, each with its own data.
+- Analysing the results of an A/B test. The server splits the visitors (P8); the app records and compares.
 - Formal certification (CIS, PCI DSS, ISO 27001) or legal compliance work.
 - A web dashboard for managing the server.
 
@@ -179,12 +180,16 @@ S7 blocks a secret before the commit because once it is in the history, deleting
 | P3 | No CI credential can log in to the server |
 | P4 | If the new version is not healthy within 60 seconds, the previous one is restored automatically |
 | P5 | The last 3 releases stay on the server, and one command rolls back |
-| P6 | A backup runs before each deploy; database changes must still work with the previous release |
+| P6 | A backup runs before each deploy; database changes must still work with the previous release, and with every version of an A/B test |
 | P7 | Each deploy records the commit, image digest, time and result |
+| P8 | A/B tests: an app can run in several versions at once, with a set share of visitors each. Visitors keep their version for 30 days, and the app is told which version it is. A server can also run one version for everybody, to test server by server |
+| P9 | Staging: a private copy of an app, behind a login and with its own data, runs a version or an A/B test before visitors get it. Promoting releases the same image, without building it again |
 
-**Later phase:** staging, manual approval and zero-downtime deploys. Approval should work by promoting a release, because GitHub offers required reviewers on private repos only with Enterprise [7].
+Promoting is also how a release is approved by hand, because GitHub offers required reviewers on private repos only with Enterprise [7].
 
-**The tool's own CI** runs each change on a fresh Ubuntu 26.04 virtual machine: install, `verify`, then a second run that must report no changes. This happens on pull requests and when started by hand; a push to `main` repeats only the quick checks, because the server tests take about an hour and already ran before the merge. It reports failures but cannot block a merge, because GitHub Free has no protected branches on private repos [17]. The owner accepted this.
+**Later phase:** zero-downtime deploys.
+
+**The tool's own CI** runs each change on a fresh Ubuntu 26.04 virtual machine: install, `verify`, then a second run that must report no changes. This happens on pull requests and when started by hand; a push to `main` repeats only the quick checks, because the server tests take well over an hour and already ran before the merge. It reports failures but cannot block a merge, because GitHub Free has no protected branches on private repos [17]. The owner accepted this.
 
 ## 8. Monitoring and logs
 
@@ -269,9 +274,9 @@ OVHcloud lists Ubuntu 26.04 for its VPS line. Its firewall covers IPv4 only and 
 | 0. Setup | New repo layout replacing the Python scaffold, CI with test virtual machines, secret blocking (S7, S8) in place before the first commit | An empty run passes in CI; a planted fake secret is blocked |
 | 1. Hardened server | Sections 6 Access, Network (N1, N2) and Server; the encrypted config repo and offline key copy (S1, S3), because WireGuard keys are secrets; `verify` | A fresh server passes `verify` and an outside port scan |
 | 2. Docker platform | Containers except C5 and C6, Caddy, HTTPS, app secrets, limits, a reference app | Two apps run and cannot reach each other; port 9999 test is blocked |
-| 3. Deploys and backups | Sections 7 and 10; image signing and scanning (C5, C6), which need the CI pipeline | A bad release rolls back within 2 minutes; a rebuild takes under 1 hour |
+| 3. Deploys and backups | Sections 7 and 10, with A/B tests and staging; image signing and scanning (C5, C6), which need the CI pipeline | A bad release rolls back within 2 minutes; a rebuild takes under 1 hour; an A/B test runs on a staging copy, then for visitors |
 | 4. Monitoring | Section 8; load test (R5); a trial of every secret replacement (S4) | Each alert has been triggered on purpose and received |
-| 5. Later | Staging, approval, zero downtime, Debian 13 | Planned separately |
+| 5. Later | Zero downtime, Debian 13 | Planned separately |
 
 Version 1.0 is phases 0 to 4. No real user data goes on a server before phase 3 is done.
 
