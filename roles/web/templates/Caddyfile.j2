@@ -123,6 +123,10 @@ https:// {
 	log_append app {{ app.name }}
 	log_append container {http.reverse_proxy.upstream.host}
 	import safe_headers
+	# Caddy's own answers, such as 401 and 502, start without any header.
+	handle_errors {
+		import safe_headers
+	}
 	request_body {
 		max_size {{ app.upload_limit }}
 	}

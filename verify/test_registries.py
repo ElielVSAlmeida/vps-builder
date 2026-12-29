@@ -34,8 +34,11 @@ def test_S10_only_root_can_read_the_logins(server: Server) -> None:
 def test_S10_private_images_can_still_be_downloaded(
     server: Server, registries: list[str], apps: list[app_files.App]
 ) -> None:
-    """A token that expired shows only at the next change, or on a new server."""
-    images = {app.settings["image"] for app in apps}
+    """A token that expired shows only at the next change, or on a new server.
+
+    Apps that follow releases are asked for every minute: see test_deploys.py.
+    """
+    images = {app.settings["image"] for app in apps if "image" in app.settings}
     for image in sorted(images):
         if image.split("/")[0] in registries:
             # It is there already, so this only asks the registry.

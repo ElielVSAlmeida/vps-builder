@@ -72,9 +72,11 @@ def test_P4_containers_run_the_version_that_the_server_chose(
     for version in versions:
         for service in version["services"]:
             name = f"app-{version['app']}-{service}-1"
-            ask = f"docker inspect --format '{{{{.Config.Image}}}}' {name} || true"
-            if (image := server.as_root(ask)) != version["image"]:
-                wrong[name] = f"runs {image!r}, expected {version['image']!r}"
+            # Without --format, because Ansible takes its double braces for a template.
+            shown = json.loads(server.as_root(f"docker inspect {name} || true"))
+            image = shown[0]["Config"]["Image"] if shown else "nothing"
+            if image != version["image"]:
+                wrong[name] = f"runs {image}, expected {version['image']}"
     assert not wrong
 
 

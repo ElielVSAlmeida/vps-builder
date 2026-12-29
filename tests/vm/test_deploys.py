@@ -87,9 +87,11 @@ def test_P4_an_unhealthy_release_is_gone_within_2_minutes(
     took = releases.wait_until_running(first, seconds=120)
     print(f"back after {took:.0f}s")
     assert bench.fetch("https://blog.example.com/healthz", "--fail").returncode == 0
+    releases.look_now()
     assert releases.running("mailer") == first
-    problem = releases.remembered()["problem"]
-    assert "web did not answer 200 at /healthz within 60 seconds" in problem
+    reason = "web did not answer 200 at /healthz within 60 seconds"
+    assert reason in releases.remembered()["problem"]
+    assert reason in bench.as_root("journalctl -u vps-deploy --no-pager -o cat")
 
     since = "docker inspect --format '{{.State.StartedAt}}' app-blog-web-1"
     started = bench.as_root(since)
@@ -98,6 +100,7 @@ def test_P4_an_unhealthy_release_is_gone_within_2_minutes(
     failed = bench.verify("-k", "P4", config=following_server)
     assert failed.returncode != 0, "the owner has to hear about it"
     releases.wait_until_running(releases.publish(3), seconds=95)
+    releases.look_now()
     assert releases.remembered()["problem"] is None
 
 

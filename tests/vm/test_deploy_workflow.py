@@ -54,6 +54,7 @@ def test_C5_P9_the_server_accepts_what_the_workflow_signs(
     assert code == 0, said
     assert "PRIVATE KEY" not in said
     releases.wait_until_running(second, seconds=95)
+    releases.look_now()
     assert releases.remembered()["commit"] == "commit2"
 
     third = releases.build("commit3")
@@ -75,6 +76,7 @@ def test_C5_P9_the_server_accepts_what_the_workflow_signs(
     code, said = script(f"{promote} commit3")
     assert code == 0, said
     releases.wait_until_running(third, seconds=95)
+    releases.look_now()
     assert releases.remembered()["commit"] == "commit3"
     assert first not in (second, third)
     left = bench.as_root("find /tmp -name 'app.pem' -o -name 'app.key'")
@@ -89,7 +91,7 @@ def test_C6_an_image_with_a_critical_flaw_is_not_released(
     bench.as_root(
         f"""set -e; docker pull --quiet {OLD_IMAGE}
         docker tag {OLD_IMAGE} example/old:1
-        printf 'FROM scratch\\nLABEL empty=yes\\n' | docker build --tag example/empty:1 -"""
+        printf 'FROM scratch\\nWORKDIR /empty\\n' | docker build --tag example/empty:1 -"""
     )
     code, said = script("scan example/empty:1", key="")
     assert code == 0, said
