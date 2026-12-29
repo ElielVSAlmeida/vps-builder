@@ -48,8 +48,8 @@ def correct_clock() -> str:
 def load_fresh() -> None:
     """Restore web1 as the provider delivers it, with the right time."""
     bench.snapshot("load", "fresh")
-    bench.ssh(bench.PUBLIC, correct_clock()).check_returncode()
     bench.outside(correct_clock()).check_returncode()
+    bench.ssh(bench.PUBLIC, correct_clock()).check_returncode()
 
 
 @pytest.fixture
@@ -119,8 +119,9 @@ def install(request: pytest.FixtureRequest) -> None:
 def load(snapshot: str) -> None:
     """Restore both machines after an install, with the right time."""
     bench.snapshot("load", snapshot)
-    bench.as_root(correct_clock())
+    # The storage first: web1 makes a late backup as soon as it knows the time.
     bench.outside(correct_clock()).check_returncode()
+    bench.as_root(correct_clock())
 
 
 @pytest.fixture
