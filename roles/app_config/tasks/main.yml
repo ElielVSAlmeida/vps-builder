@@ -40,11 +40,15 @@
   ansible.builtin.set_fact:
     app_config_apps: >-
       {{ app_config_apps | default([])
-         + [__app_config_optional | combine(__app_config_filled) | combine({'name': item.name})] }}
+         + [__app_config_optional | combine(__app_config_filled)
+            | combine({'name': item.name, 'release': __app_config_release})] }}
     app_config_secrets: {}
   vars: # "writable:" with nothing behind it is the same as leaving it out
     __app_config_filled: >-
       {{ item.settings | dict2items | rejectattr('value', 'none') | items2dict }}
+    __app_config_release: >-
+      {{ {'app': item.name, 'follow': 'release'} | combine(__app_config_filled.release)
+         if __app_config_filled.release is defined else {} }}
   loop: "{{ __app_config_as_written | default([]) }}"
   loop_control:
     label: "{{ item.name }}"

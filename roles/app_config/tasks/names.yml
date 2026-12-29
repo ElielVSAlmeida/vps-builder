@@ -3,7 +3,8 @@
 - name: Refuse settings that are unknown, missing, or not of the right kind (C4, R1)
   ansible.builtin.validate_argument_spec:
     argument_spec: >-
-      {{ {__app_config_app.name: {'type': 'dict', 'required': true, 'options': __app_config_app_spec}} }}
+      {{ {__app_config_app.name: {'type': 'dict', 'required': true, 'options': __app_config_app_spec}
+                                  | combine(__app_config_image_or_release)} }}
     provided_arguments: "{{ {__app_config_app.name: __app_config_app.settings} }}"
 
 # The step above accepts a text here, because Ansible itself would split it.
@@ -12,7 +13,7 @@
     that: item.value is not string
     fail_msg: >-
       App '{{ __app_config_app.name }}' has {{ item.key }}: {{ item.value }}.
-      Expected a list such as [one, two], or for environment, needs and workers names with values.
+      Expected a list such as [one, two], or for environment, needs, workers and release names with values.
     quiet: true
   loop: "{{ __app_config_app.settings | dict2items | selectattr('key', 'in', __app_config_not_a_text) }}"
   loop_control:
@@ -27,7 +28,7 @@
     quiet: true
   loop: "{{ __app_config_app.settings.needs | default({}, true) | list }}"
 
-- name: Refuse the same mistakes in databases and workers (C4, R1)
+- name: Refuse the same mistakes in databases, workers and releases (C4, R1)
   ansible.builtin.validate_argument_spec:
     argument_spec: "{{ {item.name: {'type': 'dict', 'required': true, 'options': item.spec}} }}"
     provided_arguments: "{{ {item.name: item.settings} }}"

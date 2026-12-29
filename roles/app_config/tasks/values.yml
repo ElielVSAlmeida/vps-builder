@@ -9,6 +9,18 @@
   loop_control:
     label: "{{ item.setting }}"
 
+# The private half looks much the same, and would let its finder release this app. So this
+# never prints what it found.
+- name: Refuse a release key that is not the public half (C5, S1)
+  ansible.builtin.assert:
+    that: __app_config_app.release.key is match('^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+\n-----END PUBLIC KEY-----\s*$')
+    fail_msg: >-
+      The release.key of app '{{ __app_config_app.name }}' is not a public key. Expected the contents of
+      cosign.pub, which starts with -----BEGIN PUBLIC KEY-----. If it was the private half
+      and was ever committed, make a new pair.
+    quiet: true
+  when: __app_config_app.release | length > 0
+
 - name: Refuse a folder, secret or container name that is used twice (C4)
   ansible.builtin.assert:
     that: item.value | length == item.value | unique | length

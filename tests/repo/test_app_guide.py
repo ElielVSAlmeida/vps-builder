@@ -20,6 +20,7 @@ def test_C4_guide_shows_the_tested_example(name: str) -> None:
 
 def test_C4_guide_explains_every_setting_of_an_app_file() -> None:
     required = {k for k, v in SPEC["__app_config_app_spec"].items() if "required" in v}
+    required.add("image")  # or a release, which has its own part
     optional = SPEC["__app_config_app_spec"].keys() - required
     described = GUIDE.split("### Describe it in `my-servers`")[1].split("\n## ")[0]
     assert set(re.findall(r"^\| `(\w+)` \| `", described, re.M)) == optional

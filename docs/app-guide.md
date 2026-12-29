@@ -253,6 +253,7 @@ These eight are required. The rest is optional:
 
 | Setting | Example | Meaning |
 |---|---|---|
+| `release` | `{image: ghcr.io/YOU/blog, key: ...}` | Instead of `image`: new versions arrive by themselves, see below |
 | `command` | `[python3, app.py]` | Replaces `CMD` of the image. `ENTRYPOINT` stays |
 | `writable` | `[/data]` | Folders to keep. They live in `/srv/apps/blog/data` on the server |
 | `scratch` | `[/var/cache/blog]` | Writable, but in memory: it is lost at a restart and counts towards `memory`. `/tmp` is always there |
@@ -284,6 +285,25 @@ bin/verify ../my-servers
 ```
 
 `--tags apps` skips the hardening of the server, so it takes a few minutes less.
+
+### Let new versions arrive by themselves
+
+With a fixed `image`, every update means a new digest in the app file and another `bin/apply`. With `release`, the server looks every minute for a new version that you signed, and starts it:
+
+```yaml
+release:
+  image: ghcr.io/YOU/blog # without a tag or digest
+  key: | # the public half of the app's signing key
+    -----BEGIN PUBLIC KEY-----
+    ...
+    -----END PUBLIC KEY-----
+```
+
+- **Only what you signed runs.** The signature names the app, so the key of one app cannot release another. An older version is refused too.
+- **A backup comes first.** Then the new version has a minute to answer 200 at the health address. If it does not, the server starts the old one again and never tries that version a second time.
+- **Visitors wait a second or two** while the container is replaced. They see no error.
+- **To go back by hand,** run `bin/rollback ../my-servers web1 blog` in the `vps-builder` folder. The app stays on that version until you publish a newer one.
+- **The database does not go back with it.** So every change to its tables must also work with the version before. To remove or rename a column, first publish a version that no longer uses it, and remove it in the next one.
 
 ## 6. An app that exists already
 

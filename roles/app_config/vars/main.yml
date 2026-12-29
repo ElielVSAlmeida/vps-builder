@@ -8,7 +8,8 @@ __app_config_adaptors: >-
 
 # The names an app file may use. docs/app-guide.md explains them.
 __app_config_app_spec:
-  image: {type: str, required: true}
+  image: {type: str}
+  release: {type: dict}
   domains: {type: list, elements: str, required: true}
   port: {type: int, required: true}
   health: {type: str, required: true}
@@ -25,6 +26,15 @@ __app_config_app_spec:
   workers: {type: dict}
   upload_limit: {type: str}
   response_timeout: {type: str}
+# Either a fixed image, or releases that the server follows by itself (P2).
+__app_config_image_or_release:
+  mutually_exclusive: [[image, release]]
+  required_one_of: [[image, release]]
+__app_config_release_spec:
+  image: {type: str, required: true}
+  key: {type: str, required: true}
+  app: {type: str}
+  follow: {type: str}
 __app_config_worker_spec:
   command: {type: list, elements: str, required: true}
   memory: {type: str, required: true}
@@ -33,10 +43,12 @@ __app_config_worker_spec:
 __app_config_need_spec:
   memory: {type: str, required: true}
   cpus: {type: float}
-__app_config_not_a_text: [domains, command, writable, scratch, secrets, environment, needs, workers]
+__app_config_not_a_text: [domains, command, writable, scratch, secrets, environment, needs, workers, release]
 
 # Used when an app file leaves them out.
 __app_config_optional:
+  image: ""
+  release: {}
   command: []
   writable: []
   scratch: []
@@ -47,9 +59,13 @@ __app_config_optional:
   upload_limit: 10MB
   response_timeout: 60s
 
-# Workers and databases of the app that is being checked, with the spec for each.
+# Release, workers and databases of the app that is being checked, with the spec for each.
 __app_config_parts: >-
   {%- set parts = [] -%}
+  {%- if __app_config_app.settings.release | default({}) -%}
+  {%- set _ = parts.append({'name': __app_config_app.name ~ '.release',
+                            'settings': __app_config_app.settings.release, 'spec': __app_config_release_spec}) -%}
+  {%- endif -%}
   {%- for name, settings in (__app_config_app.settings.workers | default({})).items() -%}
   {%- set _ = parts.append({'name': __app_config_app.name ~ '.workers.' ~ name,
                             'settings': settings, 'spec': __app_config_worker_spec}) -%}
@@ -66,6 +82,15 @@ __app_config_rules:
   image:
     pattern: '^[a-z0-9][^\s@]*@sha256:[0-9a-f]{64}$'
     expected: an image with its digest, such as ghcr.io/example/blog@sha256:4f1b..., because a tag can be moved
+  release_image:
+    pattern: '^([a-z0-9-]+(\.[a-z0-9-]+)+|localhost)(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+$'
+    expected: where the images are, without a tag or digest, such as ghcr.io/example/blog
+  release_app:
+    pattern: '^[a-z][a-z0-9-]{0,29}$'
+    expected: the name of an app, such as blog
+  release_tag:
+    pattern: '^[a-z0-9][a-z0-9._-]{0,99}$'
+    expected: a tag in small letters, such as release or staging
   domain:
     pattern: '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$'
     expected: a domain in small letters, such as blog.example.com
@@ -97,8 +122,8 @@ __app_config_rules:
     pattern: '^[A-Za-z_][A-Za-z0-9_]*$'
     expected: a name with only letters, digits and underscores, such as LOG_LEVEL
   worker:
-    pattern: '^(?!web$)[a-z][a-z0-9-]*$'
-    expected: a name in small letters, digits and dashes, other than web, which is the app itself
+    pattern: '^(?!web(-|$))[a-z][a-z0-9-]*$'
+    expected: a name in small letters, digits and dashes. "web" and "web-..." are the app itself
   upload_limit:
     pattern: '^[1-9][0-9]*(KB|MB|GB)$'
     expected: a size such as 10MB
@@ -110,9 +135,12 @@ __app_config_rules:
 __app_config_values: >-
   {%- set app = __app_config_app -%}
   {%- set values = [] -%}
-  {%- for name in ['image', 'port', 'health', 'user', 'memory', 'cpus', 'processes',
-                   'upload_limit', 'response_timeout'] -%}
+  {%- for name in ['port', 'health', 'user', 'memory', 'cpus', 'processes',
+                   'upload_limit', 'response_timeout'] + ([] if app.release else ['image']) -%}
   {%- set _ = values.append({'setting': name, 'value': app[name], 'rule': name}) -%}
+  {%- endfor -%}
+  {%- for name, rule in [('image', 'release_image'), ('app', 'release_app'), ('follow', 'release_tag')] if app.release -%}
+  {%- set _ = values.append({'setting': 'release.' ~ name, 'value': app.release[name], 'rule': rule}) -%}
   {%- endfor -%}
   {%- for setting, rule, listed in [('domains', 'domain', app.domains), ('writable', 'folder', app.writable),
                                     ('scratch', 'folder', app.scratch), ('secrets', 'secret', app.secrets),
