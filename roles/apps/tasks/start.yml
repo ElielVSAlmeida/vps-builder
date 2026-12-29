@@ -1,5 +1,15 @@
 - name: Start it and wait until it answers
   block:
+    # On its own, because a lookup or download that fails once often works a moment later.
+    - name: Download its images
+      community.docker.docker_compose_v2_pull:
+        project_src: "{{ __apps_folder }}"
+        policy: missing
+      register: __apps_download
+      until: __apps_download is succeeded
+      retries: 3
+      delay: 5
+
     - name: Start its databases first
       community.docker.docker_compose_v2:
         project_src: "{{ __apps_folder }}"
