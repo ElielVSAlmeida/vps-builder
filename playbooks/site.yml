@@ -50,6 +50,10 @@
     - role: collector
       tags: [apps]
       when: docker_is_ready | default(false) and monitoring is defined
+    # Runs on this computer, once for all servers.
+    - role: grafana
+      tags: [apps]
+      when: docker_is_ready | default(false) and monitoring is defined
 
   post_tasks:
     # The role kept them away until here.

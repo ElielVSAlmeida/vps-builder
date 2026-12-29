@@ -1,0 +1,15 @@
+argument_specs:
+  main:
+    short_description: Alerts, dashboards and checks from outside, sent from the operator's computer (M1, M3, M8)
+    options:
+      grafana_config_folder:
+        type: str
+        required: true
+        description: The config repo. Its app files say which websites there are.
+      grafana_settings:
+        type: dict
+        required: true
+        no_log: true
+        description: >-
+          The names of the servers, and the monitoring settings and tokens of the config repo.
+          None of it is sent to a server.

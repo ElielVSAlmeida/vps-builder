@@ -1,0 +1,9 @@
+grafana_config_folder: "{{ inventory_dir }}"
+# With the names they have in the config repo, because bin/verify gives the program the same.
+grafana_settings:
+  groups: {servers: "{{ groups.servers }}"}
+  monitoring: "{{ monitoring }}"
+  monitoring_grafana_token: "{{ monitoring_grafana_token }}"
+  monitoring_checks_token: "{{ monitoring_checks_token }}"
+  monitoring_heartbeat_url: "{{ monitoring_heartbeat_url }}"
+  monitoring_ca: "{{ monitoring_ca | default('') }}"

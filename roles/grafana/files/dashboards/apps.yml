@@ -1,0 +1,36 @@
+# Each inner list is one row on the screen. {{ app }} is Grafana's way to name the app.
+title: All apps
+choices: [server]
+rows:
+  - - title: Answers at its health address
+      shows: yes_or_no
+      query: min by (server, app) (vps_app_healthy{server=~"$server"})
+      name: "{{ app }} on {{ server }}"
+    - title: Age of the newest backup
+      shows: number
+      unit: m
+      worse_above: [30, 45]
+      query: max by (server, app) (time() - vps_backup_last_copy_seconds{server=~"$server"}) / 60
+      name: "{{ app }} on {{ server }}"
+  - - title: Visits per minute
+      shows: lines
+      query: 60 * sum by (server, app) (rate(web_requests_total{server=~"$server"}[5m]))
+      name: "{{ app }} on {{ server }}"
+    - title: Visits per minute that ended with an error of the app or server
+      shows: lines
+      query: 60 * sum by (server, app) (rate(web_requests_total{server=~"$server", status="5xx"}[5m]))
+      name: "{{ app }} on {{ server }}"
+  - - title: 95 of 100 visits are answered within
+      shows: lines
+      unit: s
+      query: >-
+        histogram_quantile(0.95, sum by (server, app, le)
+        (rate(web_request_seconds_bucket{server=~"$server"}[5m])))
+      name: "{{ app }} on {{ server }}"
+    - title: Memory of the container that is closest to its limit
+      shows: lines
+      unit: percent
+      query: >-
+        max by (server, app) (100 * vps_container_memory_bytes{server=~"$server", app!="_web"}
+        / vps_container_memory_limit_bytes)
+      name: "{{ app }} on {{ server }}"

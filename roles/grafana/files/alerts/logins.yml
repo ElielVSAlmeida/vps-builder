@@ -1,0 +1,33 @@
+- name: Strange login
+  source: logs
+  query: sum by (server) (count_over_time({event="strange_login"}[5m]))
+  above: 0
+  for: 0s
+  says: >-
+    Someone logged in to {{ $labels.server }} from an address that is no device in my-servers, or
+    through the provider's console. If it was not you, follow "If a server was broken into" in
+    docs/setup.md.
+
+- name: Failed logins
+  source: logs
+  # One line for each attempt that ended without a login.
+  query: >-
+    sum by (server) (count_over_time({unit="session"}
+    |~ "(invalid|authenticating) user .+ \\[preauth\\]" [10m]))
+  above: 4
+  for: 0s
+  says: >-
+    {{ printf "%.0f" $values.value.Value }} logins to {{ $labels.server }} failed within 10 minutes.
+    Only the devices in my-servers can even try, so look at those first.
+
+- name: Wrong sudo passwords
+  source: logs
+  query: >-
+    sum by (server) (count_over_time({unit="session"}
+    |= "pam_unix(sudo:auth): authentication failure" [10m]))
+  above: 2
+  for: 0s
+  says: >-
+    Someone on {{ $labels.server }} typed a wrong sudo password
+    {{ printf "%.0f" $values.value.Value }} times within 10 minutes. If it was not you, follow "If a
+    server was broken into" in docs/setup.md.

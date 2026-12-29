@@ -1,0 +1,64 @@
+title: Servers
+choices: [server, search]
+rows:
+  - - title: Memory still free to give to apps
+      shows: number
+      unit: bytes
+      # The same sum as in bin/apply (R2): 1 GB stays with the system.
+      query: >-
+        sum by (server) (node_memory_MemTotal_bytes{server=~"$server"}) - 2^30
+        - sum by (server) (vps_container_memory_limit_bytes{server=~"$server", app!="_web"})
+      name: "{{ server }}"
+    - title: Fullest disk
+      shows: number
+      unit: percent
+      worse_above: [70, 80]
+      query: >-
+        max by (server) (100 - 100 * node_filesystem_avail_bytes{server=~"$server"}
+        / node_filesystem_size_bytes)
+      name: "{{ server }}"
+    - title: Days until the next certificate or token expires
+      shows: number
+      worse_below: [21, 14]
+      query: min by (server) (vps_expires_seconds{server=~"$server"} - time()) / 86400
+      name: "{{ server }}"
+  - - title: Processors in use
+      shows: lines
+      unit: percent
+      query: 100 - 100 * avg by (server) (rate(node_cpu_seconds_total{server=~"$server", mode="idle"}[5m]))
+      name: "{{ server }}"
+    - title: Memory in use
+      shows: lines
+      unit: percent
+      query: >-
+        100 - 100 * sum by (server) (node_memory_MemAvailable_bytes{server=~"$server"})
+        / sum by (server) (node_memory_MemTotal_bytes)
+      name: "{{ server }}"
+  - - title: Memory of each app
+      shows: lines
+      unit: bytes
+      query: sum by (server, app) (vps_container_memory_bytes{server=~"$server"})
+      name: "{{ app }} on {{ server }}"
+    - title: Memory moved to and from the disk. More than a little makes every app slow
+      shows: lines
+      unit: Bps
+      query: >-
+        4096 * sum by (server) (rate(node_vmstat_pswpin{server=~"$server"}[5m])
+        + rate(node_vmstat_pswpout[5m]))
+      name: "{{ server }}"
+  - - title: Received from the internet
+      shows: lines
+      unit: Bps
+      query: sum by (server) (rate(node_network_receive_bytes_total{server=~"$server", device!="wg0"}[5m]))
+      name: "{{ server }}"
+    - title: Sent to the internet
+      shows: lines
+      unit: Bps
+      query: sum by (server) (rate(node_network_transmit_bytes_total{server=~"$server", device!="wg0"}[5m]))
+      name: "{{ server }}"
+  - - title: Strange logins
+      shows: log
+      query: '{server=~"$server", event="strange_login"}'
+  - - title: The server's own log. Type a word in "search" above
+      shows: log
+      query: '{server=~"$server", unit=~".+"} |= "$search"'

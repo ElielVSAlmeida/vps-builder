@@ -1,0 +1,34 @@
+# On the operator's computer, for all servers together. These tokens never reach a server,
+# so a hacked one cannot switch off its own alerts (M2). Ansible has no module for alerts.
+- name: Send alerts, dashboards and checks to Grafana (M1, M3, M8)
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/vps_grafana"
+      - "{{ 'look' if ansible_check_mode else 'update' }}"
+      - "{{ grafana_config_folder }}"
+    stdin: "{{ grafana_settings | to_json }}"
+  delegate_to: localhost
+  run_once: true
+  become: false
+  check_mode: false # a preview only looks
+  no_log: true
+  register: __grafana_sent
+  changed_when: __grafana_sent.stdout | length > 0
+  failed_when: false # see below
+
+- name: Show what changed there
+  ansible.builtin.debug:
+    msg: "{{ __grafana_sent.stdout_lines }}"
+  run_once: true
+  when: __grafana_sent.stdout | length > 0
+
+# The servers are fine without it, so this is no reason to fail (M6). bin/verify does fail.
+- name: Warn when Grafana could not be updated (M6)
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: the servers are up to date, but the alerts at Grafana are not.
+      {{ __grafana_sent.stderr_lines | default(['The program did not start.']) | last | default('') }}
+      Run bin/apply again when this is solved.
+  run_once: true
+  when: __grafana_sent.rc | default(1) != 0
