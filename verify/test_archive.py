@@ -44,6 +44,15 @@ def test_M9_logs_were_uploaded_in_the_last_hours(
     assert now - newest < OLDEST_ALLOWED, "see 'journalctl -u vps-archive-upload'"
 
 
+def test_M9_nothing_failed_while_collecting_them(
+    server: Server, newest: datetime
+) -> None:
+    """Uploads go on without it, but with nothing new in them."""
+    age = "echo $(($(date +%s) - $(stat -c %Y /var/lib/vps-archive/collected)))"
+    seconds = int(server.as_root(age))
+    assert seconds < 3600, "see 'journalctl -u vps-archive-collect' on the server"
+
+
 def test_M9_they_are_uploaded_by_themselves(server: Server, newest: datetime) -> None:
     for question, answer in (("is-active", "active"), ("is-enabled", "enabled")):
         states = server.as_root(f"systemctl {question} {TIMERS} || true")

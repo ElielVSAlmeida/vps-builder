@@ -35,6 +35,15 @@ NOTHING = "true"
             id="M9_archive_not_scheduled",
         ),
         pytest.param(
+            # What the collecting reads first. It goes on failing until this is there again.
+            "systemctl stop vps-metrics && rm -f /run/vps-metrics/containers.json && "
+            "touch --date='2 hours ago' /var/lib/vps-archive/collected && "
+            "! systemctl start vps-archive-collect",
+            NOTHING,
+            "test_M9_nothing_failed_while_collecting_them",
+            id="M9_logs_not_collected",
+        ),
+        pytest.param(
             NOTHING,
             f"{GRAFANA}/alert-rules/vps-site-down -X DELETE",
             "test_M8_alerts_dashboards_and_checks_are_as_in_this_repo",
