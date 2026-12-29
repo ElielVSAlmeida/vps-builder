@@ -91,10 +91,10 @@ def test_C5_every_running_release_is_signed(
         no_service = "--rekor-threshold 0 --timestamp-threshold 0"
         answer = server.as_root(
             f"key=$(mktemp); printf %s {key} > $key; "
-            f"HOME=/root cosign verify --key $key {no_service} {notes} {version['image']} "
-            "2>&1 >/dev/null | tail -1; "
-            'test "${PIPESTATUS[0]}" = 0 && echo signed; rm $key'
+            f"said=$(HOME=/root cosign verify --key $key {no_service} {notes} "
+            f"{version['image']} 2>&1 >/dev/null) && said=signed; "
+            'rm $key; echo "$said" | tail -1'
         )
-        if not answer.endswith("signed"):
+        if answer != "signed":
             refused[version["app"]] = answer
     assert not refused
