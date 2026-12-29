@@ -23,6 +23,17 @@ AS_COLLECTOR = (
     "setpriv --reuid alloy --regid alloy --groups "
     "$(id -g alloy),$(getent group systemd-journal vps-logs | cut -d: -f3 | paste -sd,) "
 )
+SECRETS = (
+    "cat /srv/apps/blog/secrets/*",
+    "ls /srv/apps",
+    "cat /etc/alloy/token",
+    "ls /etc/vps-backup",
+    "ls /etc/vps-metrics",
+    "cat /etc/wireguard/wg0.conf",
+    "sh -c 'cat /run/vps-logs/*/config.v2.json'",
+    "ls /var/lib/docker",
+    "curl -s --unix-socket /run/docker.sock http://localhost/info",
+)
 STOP_EVERYTHING = "systemctl stop alloy vps-metrics 'run-vps\\x2dlogs.mount'"
 
 
@@ -138,26 +149,17 @@ def test_M7_it_stays_within_its_memory() -> None:
     assert bench.as_root("systemctl show --property NRestarts --value alloy") == "0\n"
 
 
-@pytest.mark.parametrize(
-    "secret",
-    [
-        "cat /srv/apps/blog/secrets/*",
-        "ls /srv/apps",
-        "cat /etc/alloy/token",
-        "ls /etc/vps-backup",
-        "ls /etc/vps-metrics",
-        "cat /etc/wireguard/wg0.conf",
-        "sh -c 'cat /run/vps-logs/*/config.v2.json'",
-        "ls /var/lib/docker",
-        "curl -s --unix-socket /run/docker.sock http://localhost/info",
-    ],
-)
-def test_C2_a_broken_into_collector_finds_no_secrets(secret: str) -> None:
+def test_C2_a_broken_into_collector_finds_no_secrets() -> None:
     logs = "sh -c 'cat /run/vps-logs/*/*-json.log | wc -c'"
     readable = bench.as_root(f"{AS_COLLECTOR} {logs}")
     assert int(readable) > 0, "NOT TESTED: it cannot even read the logs"
-    said = bench.as_root(f"{AS_COLLECTOR} {secret} 2>&1 && echo GOT-IN || true")
-    assert "GOT-IN" not in said, said
+    found = [
+        secret
+        for secret in SECRETS
+        if "GOT-IN"
+        in bench.as_root(f"{AS_COLLECTOR} {secret} 2>&1 && echo GOT-IN || true")
+    ]
+    assert found == []
 
 
 def test_N8_a_broken_into_collector_reaches_no_app() -> None:
