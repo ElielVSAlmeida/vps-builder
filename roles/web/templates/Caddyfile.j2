@@ -87,7 +87,13 @@
 	tls {
 		client_auth {
 			mode require_and_verify
-			trust_pool file /etc/caddy/cloudflare.pem
+			# In here and not as the name of a file: when only that file changed, Caddy
+			# would see the same settings, and go on trusting the old certificate (S4).
+			trust_pool inline {
+{% for certificate in web_client_ca | regex_findall('-----BEGIN CERTIFICATE-----([^-]+)-----END') %}
+				trust_der {{ certificate.split() | join }}
+{% endfor %}
+			}
 		}
 	}
 }
