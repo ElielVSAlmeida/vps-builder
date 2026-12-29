@@ -249,7 +249,7 @@ Every 20 minutes, the server encrypts the data of all apps and copies it to a st
 
 `bin/apply` makes the first copies right away, so a mistake shows immediately. On the first Saturday of each month, the server also loads the newest copies into throwaway databases, to prove that they can be restored.
 
-`bin/verify` fails if anything was not copied in the last 45 minutes, if old copies are missing, if the key can delete, or if the monthly test failed. **Run it at least once a week:** nothing else tells you yet when backups stop.
+`bin/verify` fails if anything was not copied in the last 45 minutes, if old copies are missing, if the key can delete, or if the monthly test failed. **Run it at least once a week** until step 10 is done: before that, nothing else tells you when backups stop.
 
 You can go back 24 hours by the hour, 7 days by the day, 4 weeks by the week and 12 months by the month. Personal data that a user asked you to delete therefore stays in old backups for up to 13 months. Say so in your privacy policy.
 
@@ -258,6 +258,61 @@ You can go back 24 hours by the hour, 7 days by the day, 4 weeks by the week and
 [app-guide.md](app-guide.md) tells how to prepare the app and describe it in `my-servers`.
 
 To let new versions of your apps arrive by themselves, do this once: make a public repo on GitHub, such as `YOU/deploy-workflow`, and put the contents of the folder `deploy-workflow` from here into it. Its [README](../deploy-workflow/README.md) tells what each app needs. GitHub never gets access to the server: the server looks for new versions itself, and only runs what was signed with the app's own key.
+
+## 10. Get an email when something is wrong
+
+You do this once, for all servers together. It takes two free accounts: **Grafana Cloud** keeps the logs and numbers for 14 days and sends the emails, and **Healthchecks.io** tells you when Grafana itself goes quiet. `bin/apply` sets up everything inside them.
+
+**Full visitor addresses go to Grafana,** so that you can trace an attacker. They are personal data. Choose a region that fits where your visitors live, and name Grafana in your privacy policy.
+
+1. Make an account at [Grafana Cloud](https://grafana.com/auth/sign-up/create-user) with two-factor login. It asks for a region, which cannot be changed later. Open your Grafana, at an address such as `https://YOU.grafana.net`.
+2. **The server's token.** Open **Administration → Users and access → Cloud access policies** and create a policy with only the scopes `metrics:write` and `logs:write`. Add a token to it. It begins with `glc_`.
+3. **The token for alerts.** Open **Administration → Users and access → Service accounts**, add one with the role **Editor**, and add a token to it. It begins with `glsa_`.
+4. **The token for the checks from outside.** Open **Synthetic Monitoring** and start it if it asks. Under **Configuration → Access tokens**, make a token. The same pages show the address of its API for your region.
+5. On [grafana.com](https://grafana.com), open your stack. The **Details** of Prometheus and of Loki show the address and the user number for sending.
+6. Make an account at [Healthchecks.io](https://healthchecks.io) and add one check with a **period of 5 minutes** and a **grace time of 15 minutes**. Copy its ping address. Keep it private: whoever has it can make a silent Grafana look healthy.
+7. In `my-servers`, run `sops group_vars/all.sops.yml`. Replace what is in it with this:
+
+   ```yaml
+   monitoring:
+     email: YOU@example.com # where the alerts go
+     grafana_url: https://YOU.grafana.net
+     checks_url: https://synthetic-monitoring-api-REGION.grafana.net
+     checks_from: Frankfurt # a city that Grafana offers, not the one your server is in
+     metrics:
+       url: https://prometheus-REGION.grafana.net/api/prom/push
+       user: "123456"
+     logs:
+       url: https://logs-REGION.grafana.net/loki/api/v1/push
+       user: "123456"
+   monitoring_server_token: <begins with glc_>
+   monitoring_grafana_token: <begins with glsa_>
+   monitoring_checks_token: <token for the checks>
+   monitoring_heartbeat_url: <ping address>
+   ```
+
+8. If your websites are behind Cloudflare, leave its **Bot Fight Mode** off. It can take Grafana's checks for an attack, and you would get emails about a site that works.
+9. Run `bin/apply ../my-servers`. Wait 10 minutes, then run `bin/verify ../my-servers`.
+
+Only the first token goes on your servers, and it can only send. The others stay in `my-servers`, so a hacked server cannot switch off its own alerts.
+
+**Then try it.** An alert that lands in the spam folder is as bad as none:
+
+- [ ] On the server, run `sudo docker stop app-blog-web-1`. An email arrives within 5 minutes. Start it again with `sudo docker start app-blog-web-1`. After 10 to 20 minutes, another email says it is over.
+- [ ] At Healthchecks.io, use the button that sends a test message to your email address.
+
+The dashboards are in Grafana in the folder `vps-builder`. **Change alerts and dashboards only in this repo,** because the next `bin/apply` puts them back.
+
+### Look at an old day
+
+After 14 days, Grafana forgets. If you did step 8 as well, the server also saves all logs and numbers next to the backups, for 13 months:
+
+```sh
+bin/archive ../my-servers web1 2027-01-15
+zcat web1-2027-01-15.jsonl.gz | jq -r 'select(.app == "blog") | .time + " " + .text' | less
+```
+
+**Do this every 3 months** (M10), to know that it works before you need it. In these files, visitors' addresses are shortened, so they no longer lead to a person. The addresses of whoever logged in to the server, or tried to, stay complete.
 
 ## Bring data back
 
@@ -289,7 +344,9 @@ You lose what was entered after the last backup, which is about 20 minutes at mo
 
 ### After an attack
 
-Whoever takes over the server can hide the backups, but not delete them. Backblaze deletes a hidden file after 30 days, so **bring them back within 30 days after they were hidden**. Signs of this are a failing `bin/verify`, or a `bin/apply` that says the backups have disappeared.
+Whoever takes over the server can hide the backups, but not delete them. Backblaze deletes a hidden file after 30 days, so **bring them back within 30 days after they were hidden**. Signs of this are an email about a **strange login**, a failing `bin/verify`, or a `bin/apply` that says the backups have disappeared.
+
+**To find out what happened,** look at the logs in Grafana, not on the server. Whoever took it over can change what is there, but not take back what it already sent.
 
 1. Turn the server off in your provider's web console. Do not use it again: nobody can tell what else was changed on it.
 2. In Backblaze, open **Application Keys** and delete the server's key.
@@ -313,7 +370,7 @@ Whoever takes over the server can hide the backups, but not delete them. Backbla
    Never write to the old bucket. As long as it is unchanged, you can try again with another time.
 
 6. In `secrets.sops.yml`, change `url`, `key_id` and `key` to the new ones. **Keep `backup_password`,** because the old backups were made with it.
-7. The attacker could read every secret on the server, so replace them all in the `.sops.yml` files: the token for images, everything that belongs to its apps, and the server's WireGuard key:
+7. The attacker could read every secret on the server, so replace them all in the `.sops.yml` files: the token for images, `monitoring_server_token`, everything that belongs to its apps, and the server's WireGuard key:
 
    ```sh
    wg genkey > ~/wireguard-keys/server.key
@@ -337,6 +394,8 @@ Whoever takes over the server can hide the backups, but not delete them. Backbla
 | See which versions run | Run `sudo vps-deploy list` on the server |
 | Replace the signing key of an app | Make a new pair as in [deploy-workflow](../deploy-workflow/README.md). Put the public half in the app's file and run `bin/apply ../my-servers --tags apps`. Then replace `SIGNING_KEY` on GitHub and release a new version. Until then `bin/verify` fails, because the old key signed what is running |
 | Change the password of an app or database | `sops apps/web1/blog.sops.yml`, then run the same. Only the containers that use it restart |
+| Replace a token of Grafana | Make a new one as in step 10, put it in with `sops group_vars/all.sops.yml`, run `bin/apply ../my-servers --tags apps`, then delete the old one at Grafana |
+| Change when an alert goes off | Change its file in `roles/grafana/files/alerts` and run the same |
 | Add or remove a device or person | Change `group_vars/all.yml` and run `bin/apply`. A new person also needs a password hash |
 | Replace your own SSH key | See below |
 | Change your `sudo` password | Put the new hash in `secrets.sops.yml` and run `bin/apply`, typing the **old** password. It changes at the end of that run |

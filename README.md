@@ -2,7 +2,7 @@
 
 Turns a fresh Ubuntu 26.04 VPS into a hardened host that runs several Docker apps behind Caddy. It is built with Ansible and runs from your computer over SSH.
 
-**Status:** it hardens a server (phase 1), runs apps with their own databases and HTTPS (phase 2), backs them up to another company, and lets new versions arrive by themselves, with A/B tests and staging (phase 3). It proves all of this. Monitoring and a load test come next. **No real user data before all of that is done** (version 1.0). It has only been tried on virtual machines, not yet at a hosting provider, with Let's Encrypt, with Cloudflare, with Backblaze or with a real release on GitHub.
+**Status:** it hardens a server (phase 1), runs apps with their own databases and HTTPS (phase 2), backs them up to another company, and lets new versions arrive by themselves, with A/B tests and staging (phase 3), and sends an email when something is wrong (phase 4). It proves all of this. A load test comes next. **No real user data before that is done** (version 1.0). It has only been tried on virtual machines, not yet at a hosting provider, with Let's Encrypt, with Cloudflare, with Backblaze, with a real release on GitHub, with Grafana Cloud or with Healthchecks.io.
 
 - To set up a server, follow [docs/setup.md](docs/setup.md).
 - To make an app fit the server, new or existing, follow [docs/app-guide.md](docs/app-guide.md).

@@ -39,6 +39,7 @@ When a lint, test or `verify` command is added, write the exact command here in 
 - Only `verify`: `bin/verify CONFIG_FOLDER`
 - Replace the data of an app, or of all apps, with a backup: `bin/restore CONFIG_FOLDER SERVER [APP]`
 - Go back to the release of an app from before: `bin/rollback CONFIG_FOLDER SERVER APP [VERSION]`
+- Get the logs and numbers of one day from the last 13 months: `bin/archive CONFIG_FOLDER SERVER YYYY-MM-DD`
 
 Never commit with `--no-verify`.
 
