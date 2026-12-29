@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Protocol
 
 from vps_backup.settings import FILES, App
-from vps_backup.storage import StorageError
+from vps_backup.state import State
+from vps_backup.storage import Copy, StorageError
 
 
 class Storage(Protocol):
@@ -19,6 +20,16 @@ class Failure:
     app: str
     part: str
     reason: str
+
+
+def parts_from_before(app: App, copies: list[Copy], state: State) -> list[str]:
+    """Parts with copies that another server made, such as the one that this one replaces.
+
+    Copying them now would make the new and empty ones the newest (B6).
+    """
+    stored = {copy.part for copy in copies if copy.app == app.name}
+    own = {part for part in app.parts if state.first_copy(app.name, part)}
+    return [part for part in app.parts if part in stored - own]
 
 
 def copy_part(app: App, part: str, storage: Storage) -> None:

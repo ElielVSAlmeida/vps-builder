@@ -1,15 +1,17 @@
 """B1: every part of every app is copied, and one that fails does not stop the others."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from vps_backup.copying import copy_app
+from vps_backup.copying import copy_app, parts_from_before
 from vps_backup.settings import App, Settings
-from vps_backup.storage import StorageError
+from vps_backup.state import State
+from vps_backup.storage import Copy, StorageError
 
 BLOG = {
     "name": "blog",
-    "has_files": True,
+    "writable": ["/uploads"],
     "databases": [
         {
             "name": name,
@@ -65,10 +67,24 @@ def test_B1_part_that_fails_is_named_and_does_not_stop_the_others(broken: str) -
 
 
 def test_B1_app_with_nothing_to_copy_is_not_a_failure() -> None:
-    app = App.parse({"name": "shop", "has_files": False, "databases": []})
+    app = App.parse({"name": "shop", "writable": [], "databases": []})
     storage = FakeStorage()
     assert copy_app(app, storage) == []
     assert storage.saved == {}
+
+
+def test_B6_backups_of_a_lost_server_wait_until_someone_restores_them(
+    tmp_path: Path,
+) -> None:
+    """The new server starts empty. Its copies would be the newest, and restored instead."""
+    now = datetime.now(UTC)
+    state = State(tmp_path / "state.json")
+    lost = [Copy("abc", "blog", "one", now), Copy("def", "shop", "files", now)]
+    blog = App.parse(BLOG)
+    assert parts_from_before(blog, lost, state) == ["one"]
+
+    state.remember_copy("blog", "one", now)
+    assert parts_from_before(blog, lost, state) == []
 
 
 def test_settings_name_the_app_that_is_not_there() -> None:

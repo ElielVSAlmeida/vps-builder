@@ -1,22 +1,13 @@
 """Tries what a stolen key could do: delete a file for good (B3)."""
 
 import re
-from urllib.parse import urlsplit
 
 from vps_backup.programs import Programs
+from vps_backup.settings import region
 from vps_backup.storage import StorageError
 
 REFUSED = "403"
 DELETED = "204"
-
-
-def region(address: str) -> str:
-    """The storage checks it as part of the signature.
-
-    Example: region("https://s3.eu-central-003.backblazeb2.com/web1") == "eu-central-003"
-    """
-    named = re.match(r"s3[.-]([a-z0-9-]+)\.[a-z]", urlsplit(address).netloc)
-    return named[1] if named else "us-east-1"
 
 
 class Bucket:

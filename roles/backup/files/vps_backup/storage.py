@@ -47,6 +47,9 @@ class Copy:
 class Restic:
     """Example: Restic(settings.environment, RealPrograms()).clean()"""
 
+    # Cleaning up locks the storage for a moment, and then the others wait.
+    _patient = ("restic", "--quiet", "--retry-lock=5m")
+
     def __init__(self, environment: dict[str, str], programs: Programs) -> None:
         self._environment = environment
         self._programs = programs
@@ -58,6 +61,21 @@ class Restic:
 
     def save_folder(self, app: str, part: str, folder: Path) -> None:
         self._backup(app, part, [str(folder)])
+
+    def load_output(self, copy: Copy, command: list[str]) -> None:
+        """Give a copy that save_output() made to a command.
+
+        Checks both ends: a program that reads half a copy may well be content with it.
+        """
+        dump = [*self._patient, "dump", copy.id, f"/{copy.app}-{copy.part}"]
+        sent, loaded = self._programs.pipe(dump, command, self._environment)
+        # When loading fails, sending does too, and the reason is with the first.
+        self._checked(f"{copy.app}/{copy.part}: loading", loaded)
+        self._checked(f"{copy.app}/{copy.part}: restic dump", sent)
+
+    def restore_folder(self, copy: Copy, folder: Path) -> None:
+        """Bring back what save_folder() saved, with its owners and rights."""
+        self._restic(["restore", f"{copy.id}:{folder}", "--target", str(folder)])
 
     def copies(self) -> list[Copy]:
         """Every copy that is still there, in no particular order."""
@@ -77,7 +95,7 @@ class Restic:
         answer = self._run(["cat", "config"])
         if answer.returncode == NOTHING_THERE:
             return None
-        return json.loads(self._checked("cat", answer))["id"]
+        return json.loads(self._checked("restic cat", answer))["id"]
 
     def create(self) -> None:
         self._restic(["init"])
@@ -86,16 +104,14 @@ class Restic:
         self._restic(["backup", "--tag", f"app={app},part={part}", *source])
 
     def _run(self, words: list[str]) -> subprocess.CompletedProcess[str]:
-        # Cleaning up locks the storage for a moment, and then the others wait.
-        patient = ["restic", "--quiet", "--retry-lock=5m"]
-        return self._programs.run([*patient, *words], self._environment)
+        return self._programs.run([*self._patient, *words], self._environment)
 
     def _restic(self, words: list[str]) -> str:
-        return self._checked(words[0], self._run(words))
+        return self._checked(f"restic {words[0]}", self._run(words))
 
     @staticmethod
-    def _checked(word: str, answer: subprocess.CompletedProcess[str]) -> str:
+    def _checked(step: str, answer: subprocess.CompletedProcess[str]) -> str:
         if answer.returncode != 0:
             said = " / ".join(answer.stderr.strip().splitlines()[-3:])
-            raise StorageError(f"restic {word} failed: {said}")
+            raise StorageError(f"{step} failed: {said}")
         return answer.stdout

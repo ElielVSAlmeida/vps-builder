@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import tempfile
 from typing import Protocol
 
 
@@ -9,6 +10,10 @@ class Programs(Protocol):
     def run(
         self, command: list[str], environment: dict[str, str], text: str = ""
     ) -> subprocess.CompletedProcess[str]: ...
+
+    def pipe(
+        self, source: list[str], target: list[str], environment: dict[str, str]
+    ) -> tuple[subprocess.CompletedProcess[str], subprocess.CompletedProcess[str]]: ...
 
 
 class RealPrograms:
@@ -25,3 +30,29 @@ class RealPrograms:
             capture_output=True,
             text=True,
         )
+
+    def pipe(
+        self, source: list[str], target: list[str], environment: dict[str, str]
+    ) -> tuple[subprocess.CompletedProcess[str], subprocess.CompletedProcess[str]]:
+        """Send the output of one program to another, and return how both ended.
+
+        Only the source gets the environment. Its errors go through a file, because a
+        full pipe that nobody reads yet would stop it.
+        """
+        with tempfile.TemporaryFile("w+") as errors:
+            sender = subprocess.Popen(
+                source,
+                env={**os.environ, **environment},
+                stdout=subprocess.PIPE,
+                stderr=errors,
+            )
+            assert sender.stdout is not None
+            with sender.stdout as output:
+                loaded = subprocess.run(
+                    target, stdin=output, capture_output=True, text=True
+                )
+            # Now nobody reads any more, which ends a sender that is not finished.
+            code = sender.wait()
+            errors.seek(0)
+            sent = subprocess.CompletedProcess(source, code, "", errors.read())
+        return sent, loaded

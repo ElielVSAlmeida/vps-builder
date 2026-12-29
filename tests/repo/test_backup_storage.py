@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 from fake_programs import FakePrograms
 from vps_backup.preparing import prepare
-from vps_backup.rights import can_delete, region
+from vps_backup.rights import can_delete
+from vps_backup.settings import region
 from vps_backup.state import State
 from vps_backup.storage import Restic, StorageError
 

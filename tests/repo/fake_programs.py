@@ -28,6 +28,12 @@ class FakePrograms:
         code, output, error = self.answers.pop(0) if self.answers else (0, "", "")
         return subprocess.CompletedProcess(command, code, output, error)
 
+    def pipe(
+        self, source: list[str], target: list[str], environment: dict[str, str]
+    ) -> tuple[subprocess.CompletedProcess[str], subprocess.CompletedProcess[str]]:
+        """Counts as two calls, the source first."""
+        return self.run(source, environment), self.run(target, {})
+
     @property
     def commands(self) -> list[list[str]]:
         return [call.command for call in self.calls]
