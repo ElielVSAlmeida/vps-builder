@@ -116,7 +116,7 @@ There is no safe number of containers. One that waits costs almost nothing, and 
 
 New: a warning, never a refusal, when a server has more apps than processors minus one (decided by the owner on 2026-12-29). Databases, background jobs and A/B versions do not count as apps. `bin/apply` and the dashboard also show how much memory is still free to give away.
 
-An example for 4 vCPU and 8 GB. The limits are estimates until the load test:
+An example for 4 vCPU and 8 GB. The limits are estimates, and the dashboard shows what an app really uses:
 
 | App | Containers | Limits together |
 |---|---|---|

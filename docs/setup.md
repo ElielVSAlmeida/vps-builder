@@ -399,6 +399,26 @@ Whoever takes over the server can hide the backups, but not delete them. Backbla
 | Log in as another person in the config | `VPS_LOGIN=bob bin/apply ../my-servers` |
 | Move to a new server | See below |
 
+### See how many visits it can take
+
+We tried it on a virtual machine with 2 processors and 3 GB of memory. The app was small, had its own PostgreSQL and could use half a processor. Each visit was one page and one change in the database:
+
+| Visits a second | 95 of 100 pages took less than | A change in the database took |
+|---|---|---|
+| 50 | 3 ms | 1 ms |
+| 400 | 2 ms | 4 ms |
+| 800 | 4 ms | 95 ms |
+
+Every visit was answered. When another app on the same server used all the processor time it was allowed, this did not slow down its neighbour.
+
+**Your numbers will be lower.** That machine ran on a fast laptop, rented processors are often slower, and a real page does more work than this one. So try it with your own app, before it has real visitors. [Vegeta](https://github.com/tsenart/vegeta/releases) asks for a page 50 times a second for a minute:
+
+```
+echo 'GET https://blog.example.com/healthz' | vegeta attack -rate=50 -duration=60s | vegeta report
+```
+
+Use a page that reads from the database instead of `/healthz`. In the answer, `Success` should be 100%. The fourth number of `Latencies` is the time that 95 of 100 pages stayed under, and should be below 300 ms. Go up in steps until it is not, and look at the dashboard to see what ran out first. Only do this to your own websites.
+
 ### Replace a secret
 
 Do this when a secret may have leaked, or before it expires. **The order matters:** first the new one works, then you delete the old one where it was made. All files are in `my-servers`, and "run apps" means `bin/apply ../my-servers --tags apps`.
