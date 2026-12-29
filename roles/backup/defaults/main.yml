@@ -1,0 +1,6 @@
+backup_apps: "{{ app_config_apps }}"
+backup_storage_ca: ""
+backup_copy_times: "*:00/20" # at most an hour may be lost (section 3)
+# Both inside the window for changes (H2). The second is the first Saturday of the month.
+backup_clean_time: "Sun 02:30"
+backup_rehearse_time: "Sat *-*-01..07 02:30"

@@ -7,10 +7,11 @@ from pathlib import Path
 import pytest
 from fake_programs import FakePrograms
 from vps_backup.data_folder import DataFolder
+from vps_backup.errors import BackupError
 from vps_backup.programs import RealPrograms
 from vps_backup.restoring import Restore, RestoreError, choose
 from vps_backup.settings import App
-from vps_backup.storage import Copy, Restic, StorageError
+from vps_backup.storage import Copy, Restic
 
 NOON = datetime(2026, 12, 29, 12, tzinfo=UTC)
 HOUR = timedelta(hours=1)
@@ -123,7 +124,7 @@ def test_B5_after_a_failure_the_old_data_is_back(folder: Path, failing: int) -> 
     """Whatever step fails: stopping, sending or loading a copy, or starting the app."""
     good = [(0, "", "")] * failing
     programs = FakePrograms([*good, (1, "", "it broke")])
-    with pytest.raises((RestoreError, StorageError), match="it broke"):
+    with pytest.raises(BackupError, match="it broke"):
         restore_with(programs, folder)
     assert old_files(folder / "data") == 4
     assert [entry.name for entry in folder.iterdir()] == ["data"]
@@ -148,6 +149,14 @@ def test_B5_a_copy_that_ends_too_early_is_noticed() -> None:
     )
     assert (first.returncode, first.stderr, second.returncode) == (1, "gone\n", 0)
     assert second.stdout == "half\n"
+
+
+def test_B5_an_error_message_may_contain_anything() -> None:
+    """A loader that complains about a binary copy can quote parts of it."""
+    complain = ["sh", "-c", r"cat >/dev/null; printf 'bad: \377\376' >&2; exit 1"]
+    _, loaded = RealPrograms().pipe(["echo"], complain, {})
+    assert loaded.stderr.startswith("bad: ")
+    assert RealPrograms().run(complain, {}).stderr.startswith("bad: ")
 
 
 def test_B5_sending_stops_when_nobody_reads() -> None:

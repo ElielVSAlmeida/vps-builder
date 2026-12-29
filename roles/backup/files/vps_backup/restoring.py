@@ -3,14 +3,16 @@
 from datetime import datetime
 from pathlib import Path
 
+from vps_backup.containers import Containers
 from vps_backup.data_folder import DataFolder
+from vps_backup.errors import BackupError
 from vps_backup.programs import Programs
 from vps_backup.settings import FILES, App
 from vps_backup.storage import Copy, Restic
 
 
-class RestoreError(Exception):
-    """What was asked for is not possible, or docker failed. Says what it said."""
+class RestoreError(BackupError):
+    """There is no copy like the one that was asked for."""
 
 
 def shown(time: datetime) -> str:
@@ -45,47 +47,34 @@ class Restore:
         self, app: App, programs: Programs, storage: Restic, data: DataFolder
     ) -> None:
         self._app = app
-        self._programs = programs
+        self._containers = Containers(app.compose, programs)
         self._storage = storage
         self._data = data
 
     def run(self, copies: list[Copy], now: datetime) -> Path:
         """Replace the app's data, and return where the data from before is."""
         try:
-            self._compose("stop")
+            self._containers.do("stop")
             if self._data.was_cut_off:
                 self._data.put_back()
             self._data.set_aside(self._app.data_folders)
             for copy in copies:
                 self._load(copy)
-            self._compose("up", "--detach", "--wait")
+            self._containers.start()
         except BaseException:  # also when someone stops the program
             self._go_back()
             raise
         return self._data.keep_old(now)
 
     def _go_back(self) -> None:
-        # Not checked, so that the first error is the one that is reported.
-        self._programs.run([*self._app.compose, "stop"], {})
+        self._containers.try_to("stop")
         if self._data.was_cut_off:
             self._data.put_back()
-        self._programs.run([*self._app.compose, "up", "--detach", "--wait"], {})
+        self._containers.try_to("up", "--detach", "--wait")
 
     def _load(self, copy: Copy) -> None:
         if copy.part == FILES:
             self._storage.restore_folder(copy, self._app.files_folder)
             return
-        database = self._app.database(copy.part)
-        if database.load_while == "stopped":
-            alone = ["run", "--rm", "--no-deps", "--no-TTY", "--interactive"]
-            load = [*self._app.compose, *alone, copy.part, *database.load]
-        else:
-            self._compose("up", "--detach", "--wait", copy.part)
-            load = self._app.in_container(copy.part, database.load, "--interactive")
+        load = self._containers.loader(self._app.database(copy.part))
         self._storage.load_output(copy, load)
-
-    def _compose(self, *words: str) -> None:
-        answer = self._programs.run([*self._app.compose, *words], {})
-        if answer.returncode != 0:
-            said = " / ".join(answer.stderr.strip().splitlines()[-3:])
-            raise RestoreError(f"docker compose {words[0]} failed: {said}")

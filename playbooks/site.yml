@@ -6,6 +6,7 @@
   roles:
     - {role: config_check, tags: [always]}
     - {role: app_config, tags: [always]}
+    - {role: backup_check, tags: [always]}
     - {role: connection, tags: [always]}
     - {role: server_check, tags: [always]}
     # Everything before this only looks. Everything after it may change the server.
@@ -36,6 +37,9 @@
     - {role: apps, tags: [apps], when: docker_is_ready | default(false)}
     - {role: web, tags: [apps], when: docker_is_ready | default(false)}
     - {role: old_apps, tags: [apps], when: docker_is_ready | default(false)}
+    - role: backup
+      tags: [apps]
+      when: docker_is_ready | default(false) and backup_storage is defined
 
   post_tasks:
     # Not import_role: that puts a second copy of the role's handler after the restart of the

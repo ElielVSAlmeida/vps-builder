@@ -24,6 +24,7 @@ BLOG = "apps/web1/blog.yml"
 SHOP = "apps/web1/shop.yml"
 SECRETS = "apps/web1/blog.sops.yml"
 SERVER = "host_vars/web1/main.yml"
+SERVER_SECRETS = "host_vars/web1/secrets.sops.yml"
 CONNECTED = "TASK [connection : "
 TOO_SHORT = token_hex(8)
 WRONG_KIND = "github_pat_" + token_hex(20)
@@ -43,6 +44,11 @@ class Mistake:
 
 def login(registry: str = "ghcr.io", token: str = "ghp_" + token_hex(18)) -> Settings:
     return {"registry": registry, "user": "image-reader", "token": token}
+
+
+def twin() -> Settings:
+    """A second server that uses the bucket of the first one."""
+    return {"backup_storage": {"url": f"s3:{make_config.STORAGE_BUCKET}"}}
 
 
 def expired_certificate() -> str:
@@ -169,6 +175,36 @@ MISTAKES = {
         lambda server: server.update(registry_logins=[login(token=WRONG_KIND)]),
         ("token for ghcr.io", "classic"),
     ),
+    "B1_no_place_for_backups": Mistake(
+        SERVER_SECRETS,
+        lambda values: values.pop("backup_storage"),
+        ("web1", "backup_storage.url", "docs/setup.md"),
+    ),
+    "B2_no_password": Mistake(
+        SERVER_SECRETS,
+        lambda values: values.pop("backup_password"),
+        ("backup_password", "openssl rand -hex 24"),
+    ),
+    "B2_weak_password": Mistake(
+        SERVER_SECRETS,
+        lambda values: values.update(backup_password=TOO_SHORT),
+        ("backup_password", "20 characters"),
+    ),
+    "B2_storage_without_encryption_on_the_way": Mistake(
+        SERVER_SECRETS,
+        lambda values: values["backup_storage"].update(url="s3:http://192.0.2.20/web1"),
+        ("backup_storage.url", "s3:https://"),
+    ),
+    "B2_example_left_in": Mistake(
+        SERVER_SECRETS,
+        lambda values: values["backup_storage"].update(key="KEY"),
+        ("no usable backup_storage.key in", "at least 20 characters"),
+    ),
+    "B2_storage_of_another_server": Mistake(
+        "inventory.yml",
+        lambda inventory: inventory["servers"]["hosts"].update(web2=twin()),
+        ("Two servers have the same backup_storage.url",),
+    ),
 }
 
 
@@ -228,7 +264,7 @@ def repo(tmp_path_factory: pytest.TempPathFactory) -> ConfigRepo:
 @pytest.fixture(scope="module")
 def answers(repo: ConfigRepo) -> dict[str, str]:
     """Every run spends a few seconds starting Ansible, so do several at once."""
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
         return dict(zip(MISTAKES, pool.map(repo.try_mistake, MISTAKES), strict=True))
 
 
@@ -241,8 +277,9 @@ def test_C4_mistake_in_an_app_file_is_refused(
     assert CONNECTED not in answers[name], "it was refused too late"
 
 
-def test_S2_a_weak_password_is_not_printed(answers: dict[str, str]) -> None:
-    assert TOO_SHORT not in answers["S2_weak_password"]
+@pytest.mark.parametrize("name", ["S2_weak_password", "B2_weak_password"])
+def test_S2_a_weak_password_is_not_printed(answers: dict[str, str], name: str) -> None:
+    assert TOO_SHORT not in answers[name]
 
 
 def test_S10_a_wrong_token_is_not_printed(answers: dict[str, str]) -> None:

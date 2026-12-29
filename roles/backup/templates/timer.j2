@@ -1,0 +1,10 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description={{ __backup_timer.what }}, by itself
+
+[Timer]
+OnCalendar={{ __backup_timer.time }}
+RandomizedDelaySec=1min
+
+[Install]
+WantedBy=timers.target

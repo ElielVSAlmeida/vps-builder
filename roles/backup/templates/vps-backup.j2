@@ -1,0 +1,5 @@
+#!/bin/sh
+{{ ansible_managed | comment }}
+# Example: sudo vps-backup copy blog
+# -P: never load code from the folder that someone happens to be in.
+PYTHONPATH=/usr/local/lib/vps-backup exec python3 -P -m vps_backup "$@"

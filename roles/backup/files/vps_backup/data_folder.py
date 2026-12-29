@@ -6,6 +6,14 @@ from datetime import datetime
 from pathlib import Path
 
 
+def create_like(new: Path, old: Path) -> None:
+    """Create an empty folder with the owner and rights of another one."""
+    example = old.stat()
+    new.mkdir()
+    os.chown(new, example.st_uid, example.st_gid)
+    new.chmod(example.st_mode & 0o7777)
+
+
 class DataFolder:
     """Example: DataFolder(Path("/srv/apps/blog")).was_cut_off"""
 
@@ -38,9 +46,5 @@ class DataFolder:
 
     def _create_like_before(self, folder: Path) -> None:
         for path in [*reversed(folder.parents), folder]:
-            new, old = self._current / path, (self._replaced / path).stat()
-            if new.exists():
-                continue
-            new.mkdir()
-            os.chown(new, old.st_uid, old.st_gid)
-            new.chmod(old.st_mode & 0o7777)
+            if not (self._current / path).exists():
+                create_like(self._current / path, self._replaced / path)

@@ -74,11 +74,8 @@ class App:
     def database(self, name: str) -> Database:
         return next(entry for entry in self.databases if entry.name == name)
 
-    def in_container(
-        self, database: str, command: list[str], *options: str
-    ) -> list[str]:
-        container = f"app-{self.name}-{database}-1"
-        return ["docker", "exec", *options, container, *command]
+    def in_container(self, database: str, command: list[str]) -> list[str]:
+        return ["docker", "exec", f"app-{self.name}-{database}-1", *command]
 
 
 @dataclass(frozen=True)

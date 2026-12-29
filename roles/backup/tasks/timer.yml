@@ -1,0 +1,20 @@
+- name: Install its units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ __backup_timer.name }}.{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - service
+    - timer
+  register: __backup_units
+
+- name: Start the timer now and at boot
+  ansible.builtin.systemd_service:
+    name: "{{ __backup_timer.name }}.timer"
+    daemon_reload: "{{ __backup_units is changed }}"
+    state: "{{ 'restarted' if __backup_units is changed else 'started' }}"
+    enabled: true
+  # A preview did not write the unit.
+  ignore_errors: "{{ ansible_check_mode }}"

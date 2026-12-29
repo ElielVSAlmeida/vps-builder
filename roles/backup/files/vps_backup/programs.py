@@ -17,7 +17,10 @@ class Programs(Protocol):
 
 
 class RealPrograms:
-    """Example: RealPrograms().run(["restic", "version"], {}).stdout"""
+    """Example: RealPrograms().run(["restic", "version"], {}).stdout
+
+    Errors may quote parts of a binary copy, so bytes that are no text are replaced.
+    """
 
     def run(
         self, command: list[str], environment: dict[str, str], text: str = ""
@@ -29,6 +32,7 @@ class RealPrograms:
             input=text,
             capture_output=True,
             text=True,
+            errors="replace",
         )
 
     def pipe(
@@ -39,7 +43,7 @@ class RealPrograms:
         Only the source gets the environment. Its errors go through a file, because a
         full pipe that nobody reads yet would stop it.
         """
-        with tempfile.TemporaryFile("w+") as errors:
+        with tempfile.TemporaryFile("w+", errors="replace") as errors:
             sender = subprocess.Popen(
                 source,
                 env={**os.environ, **environment},
@@ -49,7 +53,11 @@ class RealPrograms:
             assert sender.stdout is not None
             with sender.stdout as output:
                 loaded = subprocess.run(
-                    target, stdin=output, capture_output=True, text=True
+                    target,
+                    stdin=output,
+                    capture_output=True,
+                    text=True,
+                    errors="replace",
                 )
             # Now nobody reads any more, which ends a sender that is not finished.
             code = sender.wait()

@@ -1,0 +1,31 @@
+__backup_adaptors: "{{ role_path }}/../apps/adaptors/"
+__backup_authority: /etc/vps-backup/authority.pem
+
+# The names that restic knows.
+__backup_environment:
+  RESTIC_REPOSITORY: "{{ backup_storage.url }}"
+  RESTIC_PASSWORD: "{{ backup_password }}"
+  RESTIC_CACHE_DIR: /var/cache/vps-backup
+  AWS_ACCESS_KEY_ID: "{{ backup_storage.key_id }}"
+  AWS_SECRET_ACCESS_KEY: "{{ backup_storage.key }}"
+
+# What roles/backup/files/vps_backup/settings.py reads.
+__backup_settings:
+  environment: >-
+    {{ __backup_environment
+       | combine({'RESTIC_CACERT': __backup_authority} if backup_storage_ca else {}) }}
+  apps: >-
+    {%- set apps = [] -%}
+    {%- for app in backup_apps -%}
+    {%- set databases = [] -%}
+    {%- for name in app.needs -%}
+    {%- set adaptor = lookup('ansible.builtin.file', __backup_adaptors ~ name ~ '/adaptor.yml') | from_yaml -%}
+    {#- Not adaptor.copy, which is a function that every dictionary has. -#}
+    {%- set _ = databases.append({'name': name, 'copy': adaptor['copy'], 'load': adaptor['load'],
+                                  'load_while': adaptor['load_while'] | default('running'),
+                                  'contents': adaptor['contents']}) -%}
+    {%- endfor -%}
+    {%- set _ = apps.append({'name': app.name, 'writable': app.writable,
+                             'databases': databases}) -%}
+    {%- endfor -%}
+    {{ apps }}

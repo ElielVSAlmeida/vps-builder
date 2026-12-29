@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from vps_backup.errors import BackupError
 from vps_backup.programs import Programs
 
 # By age and not by number, because an attacker could push out good copies with many
@@ -21,7 +22,7 @@ KEEP = [
 NOTHING_THERE = 10  # restic's exit code when the storage was never prepared
 
 
-class StorageError(Exception):
+class StorageError(BackupError):
     """The storage or the command that makes the copy failed. Says what it said."""
 
 
@@ -76,6 +77,15 @@ class Restic:
     def restore_folder(self, copy: Copy, folder: Path) -> None:
         """Bring back what save_folder() saved, with its owners and rights."""
         self._restic(["restore", f"{copy.id}:{folder}", "--target", str(folder)])
+
+    def read_folder(self, copy: Copy, folder: Path) -> None:
+        """Read back all that save_folder() saved, without using any disk space."""
+        source = ["--archive", "tar", f"{copy.id}:{folder}", "/"]
+        dump = [*self._patient, "dump", *source]
+        listing = ["tar", "--list", "--file=-"]
+        sent, listed = self._programs.pipe(dump, listing, self._environment)
+        self._checked(f"{copy.app}/{copy.part}: restic dump", sent)
+        self._checked(f"{copy.app}/{copy.part}: tar", listed)
 
     def copies(self) -> list[Copy]:
         """Every copy that is still there, in no particular order."""

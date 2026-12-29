@@ -1,0 +1,48 @@
+argument_specs:
+  main:
+    short_description: Copies every app to another provider, encrypted, every 20 minutes (B1 to B4)
+    options:
+      backup_apps:
+        type: list
+        elements: dict
+        required: true
+        description: The app files, checked and completed by app_config.
+      backup_storage:
+        type: dict
+        required: true
+        description: The server's own bucket at another provider. Checked by backup_check.
+        options:
+          url:
+            type: str
+            required: true
+            description: Where it is, in restic's form.
+          key_id:
+            type: str
+            required: true
+            description: Name of a key that can write and hide files, but not delete them (B3).
+          key:
+            type: str
+            required: true
+            no_log: true
+            description: That key.
+      backup_password:
+        type: str
+        required: true
+        no_log: true
+        description: Encrypts the copies. Without it nobody can read them, also not the owner (S3).
+      backup_storage_ca:
+        type: str
+        required: true
+        description: Certificate of the storage's authority, for tests. Empty means a public one.
+      backup_copy_times:
+        type: str
+        required: true
+        description: When the apps are copied, as in systemd's OnCalendar.
+      backup_clean_time:
+        type: str
+        required: true
+        description: When copies that are no longer needed are hidden.
+      backup_rehearse_time:
+        type: str
+        required: true
+        description: When the newest copies are loaded into throwaway databases (B5).
