@@ -167,3 +167,12 @@ def test_M1_two_alerts_never_replace_each_other() -> None:
 def test_M1_only_servers_of_the_config_repo_can_be_silent() -> None:
     rules = alerts.groups(["web1", "web2.eu"], 5)[-1].rules
     assert 'server=~"web1|web2[.]eu"' in rules[0]["data"][0]["model"]["expr"]
+
+
+def test_M1_the_parts_of_the_guide_that_alerts_name_exist() -> None:
+    """Found on 2026-12-29: two alerts sent the owner to a part that was never written."""
+    guide = (PROJECT / "docs/setup.md").read_text()
+    says = " ".join(alert.says for alert in every_alert())
+    named = re.findall(r'follow "([^"]+)" in docs/setup\.md', says)
+    assert len(named) == 2, "NOT TESTED"
+    assert [part for part in named if f"\n### {part}\n" not in guide] == []

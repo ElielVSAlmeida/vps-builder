@@ -5,8 +5,7 @@
   for: 0s
   says: >-
     Someone logged in to {{ $labels.server }} from an address that is no device in my-servers, or
-    through the provider's console. If it was not you, follow "If a server was broken into" in
-    docs/setup.md.
+    through the provider's console. If it was not you, follow "After an attack" in docs/setup.md.
 
 - name: Failed logins
   source: logs
@@ -29,5 +28,5 @@
   for: 0s
   says: >-
     Someone on {{ $labels.server }} typed a wrong sudo password
-    {{ printf "%.0f" $values.value.Value }} times within 10 minutes. If it was not you, follow "If a
-    server was broken into" in docs/setup.md.
+    {{ printf "%.0f" $values.value.Value }} times within 10 minutes. If it was not you, follow
+    "After an attack" in docs/setup.md.
