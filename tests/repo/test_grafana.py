@@ -164,6 +164,23 @@ def test_M1_two_alerts_never_replace_each_other() -> None:
     assert all(len(alert.uid) <= 40 for alert in found), "Grafana's limit"
 
 
+def test_M1_healthchecks_never_waits_longer_than_the_guide_says() -> None:
+    """Found on 2026-12-29: Grafana often called every 10 minutes instead of every 5.
+
+    It looks once per group_interval, and calls when the last call is older than
+    repeat_interval. If both are the same, a call that took a moment is just too young.
+    """
+    guide = (PROJECT / "docs/setup.md").read_text()
+    period = re.search(r"\*\*period of (\d+) minutes\*\*", guide)
+    assert period, "NOT TESTED"
+    how_often = alerts.message_settings("heartbeat")
+    look, repeat = (
+        int(how_often[name].removesuffix("m"))
+        for name in ("group_interval", "repeat_interval")
+    )
+    assert repeat + look <= int(period[1])
+
+
 def test_M1_only_servers_of_the_config_repo_can_be_silent() -> None:
     rules = alerts.groups(["web1", "web2.eu"], 5)[-1].rules
     assert 'server=~"web1|web2[.]eu"' in rules[0]["data"][0]["model"]["expr"]

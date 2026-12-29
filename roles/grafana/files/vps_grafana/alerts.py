@@ -86,7 +86,10 @@ def comparison(alert: Alert) -> Json:
 def message_settings(group: str) -> Json:
     """The rule names who gets it, so the owner's own settings in Grafana stay as they are."""
     if group == "heartbeat":
-        often = {"group_interval": "5m", "repeat_interval": "5m"}
+        # Grafana looks once per group_interval whether the last call is older than
+        # repeat_interval. So this is a call every 5 minutes at the latest. With 5m for
+        # both, the last call was often a moment too young, and 10 minutes passed.
+        often = {"group_interval": "1m", "repeat_interval": "4m"}
         return {"receiver": HEARTBEAT, "group_wait": "10s", **often}
     seldom = {"group_interval": "5m", "repeat_interval": "12h"}
     return {
