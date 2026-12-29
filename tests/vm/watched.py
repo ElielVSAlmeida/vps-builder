@@ -33,6 +33,12 @@ def numbers(query: str) -> dict[str, float]:
     return found
 
 
+def labels(query: str) -> list[dict[str, str]]:
+    """Of everything that has a number. Example: labels("sum by (app) (vps_app_healthy)")"""
+    found = _ask(NUMBERS, query=query)
+    return [series["metric"] for series in found if series["value"][1] != "NaN"]
+
+
 def lines(query: str) -> list[tuple[dict[str, str], str]]:
     """Of the last hour, with their labels. Example: lines('{app="blog"}')"""
     found = _ask(LINES, query=query, limit="500")

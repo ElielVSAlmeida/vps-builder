@@ -4,6 +4,7 @@ Needs the test machines: tests/vm/start
 """
 
 import json
+import re
 import shlex
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,14 @@ TROUBLE = {
     "Token or key expires": "The cloudflare certificate of web1 expires in 5 days",
 }
 TRIED_ALONE = {"Still working", "Numbers missing", "Logs missing", "No data"}
+PANELS = {
+    f"{file.stem}: {panel['title']}": panel
+    for file in sorted((bench.PROJECT / "roles/grafana/files/dashboards").glob("*.yml"))
+    for row in yaml.safe_load(file.read_text())["rows"]
+    for panel in row
+}
+# What Grafana puts in a question as long as the owner chooses nothing.
+NOTHING_CHOSEN = {"$server": "(web1)", "$app": "(blog|shop)", "$search": ""}
 # These wait for 10 minutes to an hour before they count. That Grafana waits is tried with
 # the others.
 IMPATIENT = (
@@ -236,6 +245,24 @@ def test_M1_trouble_arrives_as_an_email_that_says_where(name: str) -> None:
     print(text[:300])
     assert TROUBLE[name] in text
     assert "[no value]" not in text and "$labels" not in text
+
+
+@pytest.mark.usefixtures("trouble")
+@pytest.mark.parametrize("panel", PANELS.values(), ids=PANELS)
+def test_M8_every_panel_has_something_to_show(panel: dict[str, Any]) -> None:
+    """A mistake in a question is no error in Grafana, which only says "No data".
+
+    Tried in the middle of all the trouble, because some panels only show trouble.
+    """
+    query = panel["query"]
+    for name, chosen in NOTHING_CHOSEN.items():
+        query = query.replace(name, chosen)
+    if panel["shows"] == "log":
+        wait_for(lambda: watched.lines(query), "line")
+        return
+    named = set(re.findall(r"{{ (\w+) }}", panel["name"]))
+    for labels in wait_for(lambda: watched.labels(query), "number"):
+        assert named <= labels.keys(), "the name of a line would have a gap"
 
 
 @pytest.mark.usefixtures("trouble")
