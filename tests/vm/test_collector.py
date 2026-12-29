@@ -30,7 +30,6 @@ SECRETS = (
     "ls /etc/vps-backup",
     "ls /etc/vps-metrics",
     "cat /etc/wireguard/wg0.conf",
-    "sh -c 'cat /run/vps-logs/*/config.v2.json'",
     "ls /var/lib/docker",
     "curl -s --unix-socket /run/docker.sock http://localhost/info",
 )
@@ -156,12 +155,16 @@ def test_M7_it_stays_within_its_memory() -> None:
 
 
 def test_C2_a_broken_into_collector_finds_no_secrets() -> None:
-    logs = "sh -c 'cat /run/vps-logs/*/*-json.log | wc -c'"
-    readable = bench.as_root(f"{AS_COLLECTOR} {logs}")
+    # With whole paths, as Docker tells them to the collector. It may not list the folder, so
+    # with a * it would find nothing, and that would prove nothing.
+    log = bench.as_root("ls -S /run/vps-logs/*/*-json.log | head -1").strip()
+    readable = bench.as_root(f"{AS_COLLECTOR} cat {log} | wc -c")
     assert int(readable) > 0, "NOT TESTED: it cannot even read the logs"
+    settings = Path(log).with_name("config.v2.json")
+    bench.as_root(f"test -s {settings}")
     found = [
         secret
-        for secret in SECRETS
+        for secret in (*SECRETS, f"cat {settings}")
         if "GOT-IN"
         in bench.as_root(f"{AS_COLLECTOR} {secret} 2>&1 && echo GOT-IN || true")
     ]
