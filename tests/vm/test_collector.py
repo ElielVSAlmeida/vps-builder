@@ -72,8 +72,9 @@ def test_M1_numbers_arrive_about_the_server_the_apps_and_their_visits() -> None:
     bench.fetch(f"{BLOG}/healthz")
     visits = 'web_requests_total{app="blog",status="2xx"}'
     assert "blog/web" in wait_for(lambda: watched.numbers(visits), "visit")
-    healthy = watched.numbers('vps_app_healthy{server="web1"}')
-    assert healthy == {"blog/web": 1, "shop/web": 1}
+    healthy = 'vps_app_healthy{server="web1"}'
+    both = {"blog/web": 1, "shop/web": 1}
+    assert wait_for(lambda: watched.numbers(healthy), "app health") == both
     disk = 'node_filesystem_avail_bytes{mountpoint="/"}'
     for number in ("node_memory_MemAvailable_bytes", disk):
         assert len(watched.numbers(number)) == 1, number
@@ -85,14 +86,19 @@ def test_M1_numbers_arrive_about_the_server_the_apps_and_their_visits() -> None:
     assert 100 < sent < 2000, f"{sent} numbers, and 10,000 are free for all servers"
 
 
+def strange_logins() -> list[str]:
+    """Without the first install, which had to come in before there was a tunnel."""
+    found = watched.lines(f'{{event="strange_login"}} != " from {bench.VISITOR} "')
+    return [line for _, line in found]
+
+
 def test_M4_logins_arrive_and_a_strange_one_stands_out() -> None:
     known = '{unit="ssh.service"} |= "Accepted publickey for alice from 10.90.0.2"'
     assert wait_for(lambda: watched.lines(known), "login")
-    strange = '{event="strange_login"}'
-    assert not watched.lines(strange), "the operator's own laptop is no stranger"
+    assert strange_logins() == [], "the operator's own laptop is no stranger"
     said = "Accepted publickey for alice from 192.0.2.66 port 1 ssh2"
     bench.as_root(f"systemd-cat --identifier=sshd-session echo '{said}'")
-    assert said in wait_for(lambda: watched.lines(strange), "strange login")[0][1]
+    assert wait_for(strange_logins, "strange login") == [said]
 
 
 def the_phone_gets_another_address(everyone: dict[str, Any]) -> None:
@@ -109,8 +115,7 @@ def test_M1_a_device_from_the_quick_run_is_no_stranger(tmp_path: Path) -> None:
     for address in ("10.90.0.9", "10.90.0.3"):
         words = said.format(address)
         bench.as_root(f"systemd-cat --identifier=sshd-session echo '{words}'")
-    strange = wait_for(lambda: watched.lines('{event="strange_login"}'), "login")
-    assert [line for _, line in strange] == [said.format("10.90.0.3")]
+    assert wait_for(strange_logins, "login") == [said.format("10.90.0.3")]
 
 
 def test_M5_a_noisy_app_cannot_use_up_what_is_free_for_all() -> None:
