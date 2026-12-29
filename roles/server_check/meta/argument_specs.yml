@@ -24,3 +24,10 @@ argument_specs:
         type: int
         required: true
         description: Sum of every memory limit in the app files, in MB (R2).
+  warnings:
+    short_description: Says at the end of a run what is allowed, but not wise
+    options:
+      server_check_apps:
+        type: int
+        required: true
+        description: How many apps the server has, without their databases and workers (R6).
