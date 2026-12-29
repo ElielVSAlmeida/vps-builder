@@ -1,0 +1,10 @@
+[Unit]
+Description=The owner's mailbox.
+
+[Service]
+User=watching
+ExecStart=/usr/local/bin/mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025 --database /srv/watching/mail.db
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

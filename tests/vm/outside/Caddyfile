@@ -27,6 +27,8 @@ https://192.0.2.20:7070 {
 	reverse_proxy 127.0.0.1:7071
 }
 
+import /etc/internet/grafana.caddy
+
 # Cloudflare: visitors connect here, and it connects to the server from its own
 # address, with the certificate of the owner's zone (N5). /etc/hosts leads these
 # domains to this machine.

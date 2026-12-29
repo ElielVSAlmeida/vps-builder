@@ -1,0 +1,50 @@
+# Grafana Cloud: the programs from prepare-grafana do the work, this adds HTTPS and checks
+# the tokens. The one of the server can only send.
+https://192.0.2.20:7080 {
+	tls internal
+	@numbers {
+		path /api/prom/push
+		header Authorization "Basic {$NUMBERS_LOGIN}"
+	}
+	handle @numbers {
+		rewrite /api/v1/write
+		reverse_proxy 127.0.0.1:9090 {
+			header_up -Authorization
+		}
+	}
+	@lines {
+		path /loki/api/v1/push
+		header Authorization "Basic {$LINES_LOGIN}"
+	}
+	handle @lines {
+		reverse_proxy 127.0.0.1:3100 {
+			header_up -Authorization
+		}
+	}
+	handle {
+		respond 401
+	}
+}
+
+# Where bin/apply sends alerts and dashboards. tests/vm/start leads this port here.
+https://localhost:2300 {
+	tls internal
+	@owner header Authorization "Bearer {$GRAFANA_TOKEN}"
+	handle @owner {
+		reverse_proxy 127.0.0.1:3000 {
+			header_up Authorization "Bearer {$REAL_GRAFANA_TOKEN}"
+		}
+	}
+	handle {
+		respond 401
+	}
+}
+
+# Healthchecks.io: writes down when Grafana called.
+https://192.0.2.20:7090 {
+	tls internal
+	log {
+		output file /srv/heartbeats.log
+	}
+	respond "OK"
+}

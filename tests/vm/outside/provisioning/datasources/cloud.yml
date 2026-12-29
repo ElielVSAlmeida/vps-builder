@@ -1,0 +1,12 @@
+# Named like in a new account at Grafana Cloud.
+apiVersion: 1
+datasources:
+  - name: grafanacloud-example-prom
+    uid: grafanacloud-prom
+    type: prometheus
+    url: http://127.0.0.1:9090
+    isDefault: true
+  - name: grafanacloud-example-logs
+    uid: grafanacloud-logs
+    type: loki
+    url: http://127.0.0.1:3100

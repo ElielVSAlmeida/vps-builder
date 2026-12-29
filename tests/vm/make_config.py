@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import make_certificates
+import monitoring_settings
 import sample_apps
 import yaml
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
@@ -118,7 +119,11 @@ def settings(
     }
     return {
         "inventory.yml": {"servers": {"hosts": {"web1": server}}},
-        "group_vars/all.yml": {"people": people(bench)},
+        "group_vars/all.yml": {
+            "people": people(bench),
+            "monitoring_ca": authority,
+        },
+        "group_vars/all.sops.yml": monitoring_settings.fresh(),
         "host_vars/web1/main.yml": {
             "time_zone": "America/Sao_Paulo",
             "wireguard_address": SERVER_TUNNEL_ADDRESS,
@@ -182,6 +187,7 @@ def build(bench: Path) -> None:
     files = settings(bench, server_key, password, authority.pem)
     server_secrets = files["host_vars/web1/secrets.sops.yml"]
     save_storage_keys(bench, server_secrets["backup_storage"])
+    monitoring_settings.save_keys(bench, files["group_vars/all.sops.yml"])
     for name, values in files.items():
         (config / name).parent.mkdir(parents=True, exist_ok=True)
         (config / name).write_text(yaml.safe_dump(values, sort_keys=False))

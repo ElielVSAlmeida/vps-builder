@@ -1,0 +1,18 @@
+[Unit]
+Description=Stands in for Grafana Cloud. The web server in front of it adds HTTPS.
+After=prometheus.service loki.service mailpit.service
+
+[Service]
+User=watching
+EnvironmentFile=/etc/internet/grafana.env
+Environment=GF_SERVER_HTTP_ADDR=127.0.0.1 GF_SERVER_ROOT_URL=https://localhost:2300
+Environment=GF_PATHS_DATA=/srv/watching/grafana GF_PATHS_LOGS=/srv/watching/grafana
+Environment=GF_PATHS_PROVISIONING=/etc/internet/provisioning
+Environment=GF_SMTP_ENABLED=true GF_SMTP_HOST=127.0.0.1:1025 GF_SMTP_FROM_ADDRESS=grafana@example.com
+Environment=GF_ANALYTICS_REPORTING_ENABLED=false GF_ANALYTICS_CHECK_FOR_UPDATES=false
+Environment=GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false GF_PLUGINS_PREINSTALL_DISABLED=true
+ExecStart=/opt/grafana/usr/share/grafana/bin/grafana server --homepath /opt/grafana/usr/share/grafana
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

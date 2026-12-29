@@ -1,0 +1,150 @@
+"""M1, M2, M4 to M7: what the server sends, what it never sends, and what the apps notice.
+
+Needs the test machines: tests/vm/start
+"""
+
+import json
+import time
+from urllib.parse import urlencode
+
+import bench
+import pytest
+import watched
+from watched import wait_for
+
+pytestmark = pytest.mark.usefixtures("installed_server")
+
+BLOG = "https://blog.example.com"
+# With the same rights and the same view of the disk as the collector has.
+AS_COLLECTOR = (
+    "nsenter --target $(systemctl show --property MainPID --value alloy) --mount "
+    "setpriv --reuid alloy --regid alloy --groups "
+    "$(id -g alloy),$(getent group systemd-journal vps-logs | cut -d: -f3 | paste -sd,) "
+)
+STOP_EVERYTHING = "systemctl stop alloy vps-metrics 'run-vps\\x2dlogs.mount'"
+
+
+def say(text: str, times: int = 1) -> None:
+    """Let the app blog print something, as apps do."""
+    asked = urlencode({"text": text, "times": times})
+    assert bench.fetch(f"{BLOG}/say?{asked}", "--fail").returncode == 0
+
+
+def new_mark() -> str:
+    return f"mark-{time.time_ns()}"
+
+
+def test_M4_lines_arrive_with_the_name_of_their_app() -> None:
+    """An app cannot pretend to be another one, whatever it prints."""
+    mark = new_mark()
+    say(f'{mark} {{app="evil",server="other"}} é')
+    asked = f'{{app="blog",container="web"}} |= "{mark}" |= "evil"'
+    labels, _ = wait_for(lambda: watched.lines(asked), "line")[0]
+    assert labels["server"] == "web1"
+    assert not labels.keys() & {"filename", "stream", "job"}, "changes at every deploy"
+
+
+def test_M4_one_search_shows_the_story_of_a_visit() -> None:
+    answer = bench.fetch(f"{BLOG}/report?token=do-not-keep-this")
+    request_id = json.loads(answer.stdout)["request_id"]
+    asked = f'{{app="blog"}} |= "{request_id}"'
+    labels, line = wait_for(lambda: watched.lines(asked), "visit")[0]
+    assert labels["container"] == "caddy"
+    assert json.loads(line)["request"]["client_ip"] == "192.0.2.20"
+    assert not watched.lines('{container="caddy"} |= "do-not-keep-this"')
+
+
+def test_M1_numbers_arrive_about_the_server_the_apps_and_their_visits() -> None:
+    bench.fetch(f"{BLOG}/healthz")
+    visits = 'web_requests_total{app="blog",status="2xx"}'
+    assert "blog/web" in wait_for(lambda: watched.numbers(visits), "visit")
+    healthy = watched.numbers('vps_app_healthy{server="web1"}')
+    assert healthy == {"blog/web": 1, "shop/web": 1}
+    disk = 'node_filesystem_avail_bytes{mountpoint="/"}'
+    for number in ("node_memory_MemAvailable_bytes", disk):
+        assert len(watched.numbers(number)) == 1, number
+    limits = watched.numbers('vps_container_memory_limit_bytes{app="blog"}')
+    assert {"blog/web", "blog/mailer", "blog/postgres"} <= limits.keys()
+    assert "_web/caddy" in watched.numbers("vps_container_running")
+    sent = sum(watched.numbers('count({server="web1"})').values())
+    print(f"{sent:.0f} different numbers")
+    assert 100 < sent < 2000, f"{sent} numbers, and 10,000 are free for all servers"
+
+
+def test_M4_logins_arrive_and_a_strange_one_stands_out() -> None:
+    known = '{unit="session"} |= "Accepted publickey for alice from 10.90.0.2"'
+    assert wait_for(lambda: watched.lines(known), "login")
+    strange = '{event="strange_login"}'
+    assert not watched.lines(strange), "the operator's own laptop is no stranger"
+    said = "Accepted publickey for alice from 192.0.2.66 port 1 ssh2"
+    bench.as_root(f"systemd-cat --identifier=sshd-session echo '{said}'")
+    assert said in wait_for(lambda: watched.lines(strange), "strange login")[0][1]
+
+
+def test_M5_a_noisy_app_cannot_use_up_what_is_free_for_all() -> None:
+    say("noise", times=20_000)
+    lost = 'loki_process_dropped_lines_by_label_total{label_value="blog"} > 0'
+    assert wait_for(lambda: watched.numbers(lost), "count of what was dropped")
+    arrived = watched.count_lines('{app="blog",container="web"} |= "noise"')
+    assert 1000 < arrived < 8000, arrived
+
+
+def test_M6_the_apps_do_not_notice_when_monitoring_stops() -> None:
+    bench.as_root(STOP_EVERYTHING)
+    assert bench.fetch(f"{BLOG}/healthz", "--fail").returncode == 0
+    bench.as_root("docker restart app-blog-web-1")
+    again = ("--fail", "--retry", "20", "--retry-all-errors")
+    assert bench.fetch(f"{BLOG}/healthz", *again).returncode == 0
+    assert bench.containers_not_ready() == []
+
+
+def test_M6_what_waits_for_grafana_arrives_later() -> None:
+    mark = new_mark()
+    bench.outside("sudo systemctl stop loki prometheus").check_returncode()
+    say(mark)
+    time.sleep(20)
+    assert bench.as_root("systemctl is-active alloy").strip() == "active"
+    bench.outside("sudo systemctl start loki prometheus").check_returncode()
+    asked = f'{{app="blog"}} |= "{mark}"'
+    wait_for(lambda: watched.lines(asked), "line from while it was away")
+
+
+def test_M7_it_stays_within_its_memory() -> None:
+    limit = bench.as_root("systemctl show --property MemoryMax --value alloy")
+    assert int(limit) == 256 * 1024 * 1024
+    say("noise", times=20_000)
+    peak = int(bench.as_root("systemctl show --property MemoryPeak --value alloy"))
+    print(f"peak {peak / 1e6:.0f} MB")
+    assert bench.as_root("systemctl show --property NRestarts --value alloy") == "0\n"
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "cat /srv/apps/blog/secrets/*",
+        "ls /srv/apps",
+        "cat /etc/alloy/token",
+        "ls /etc/vps-backup",
+        "ls /etc/vps-metrics",
+        "cat /etc/wireguard/wg0.conf",
+        "sh -c 'cat /run/vps-logs/*/config.v2.json'",
+        "ls /var/lib/docker",
+        "curl -s --unix-socket /run/docker.sock http://localhost/info",
+    ],
+)
+def test_C2_a_broken_into_collector_finds_no_secrets(secret: str) -> None:
+    logs = "sh -c 'cat /run/vps-logs/*/*-json.log | wc -c'"
+    readable = bench.as_root(f"{AS_COLLECTOR} {logs}")
+    assert int(readable) > 0, "NOT TESTED: it cannot even read the logs"
+    said = bench.as_root(f"{AS_COLLECTOR} {secret} 2>&1 && echo GOT-IN || true")
+    assert "GOT-IN" not in said, said
+
+
+def test_N8_a_broken_into_collector_reaches_no_app() -> None:
+    blog = json.loads(bench.as_root("docker inspect app-blog-web-1"))[0]
+    inside = blog["NetworkSettings"]["Networks"]["app-blog_edge"]["IPAddress"]
+    visit = f"curl -s -m 4 -o /dev/null http://{inside}:8080/healthz"
+    assert bench.as_root(f"{visit} && echo yes") == "yes\n", "NOT TESTED"
+    join = "echo $$ > /sys/fs/cgroup/system.slice/alloy.service/cgroup.procs"
+    said = bench.as_root(f"bash -c '{join}; {visit} && echo yes || echo no'")
+    assert said == "no\n"

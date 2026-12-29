@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Runs once on the machine outside, as root. Makes it stand in for Grafana Cloud, with the
+# same programs that it is made of, and for the owner's mailbox and Healthchecks.io.
+set -euo pipefail
+
+cd /etc/internet
+set -a
+# shellcheck source=/dev/null
+source grafana.env
+set +a
+
+mv prometheus loki mailpit /usr/local/bin/
+dpkg-deb -x grafana.deb /opt/grafana
+rm grafana.deb
+useradd --system --home-dir /srv/watching --create-home watching
+install -o watching -g watching -d /srv/watching/{numbers,lines,grafana}
+mv prometheus.service loki.service mailpit.service grafana.service /etc/systemd/system/
+systemctl enable --now prometheus loki mailpit grafana
+
+ask() {
+    curl -sS --fail-with-body --retry 60 --retry-connrefused --retry-delay 1 \
+        --user "admin:$GF_SECURITY_ADMIN_PASSWORD" -H 'Content-Type: application/json' "$@"
+}
+
+# The owner's token belongs to an account that may edit, but not manage the others.
+api=http://127.0.0.1:3000/api
+account=$(ask "$api/serviceaccounts" --data '{"name": "vps-builder", "role": "Editor"}' |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+token=$(ask "$api/serviceaccounts/$account/tokens" --data '{"name": "config"}' |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["key"])')
+# The config was made before this machine, so the web server swaps its token for this one.
+echo "REAL_GRAFANA_TOKEN=$token" >>/etc/internet/grafana.env
+systemctl restart internet.service
