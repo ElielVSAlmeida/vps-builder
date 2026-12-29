@@ -8,7 +8,9 @@ common:
   instance_addr: 127.0.0.1
   path_prefix: /srv/watching/lines
   replication_factor: 1
-  ring: {kvstore: {store: inmemory}}
+  # A saved machine wakes up hours later. With the usual minute, Loki then takes itself for
+  # dead, and answers "too many unhealthy instances in the ring" until its next heartbeat.
+  ring: {kvstore: {store: inmemory}, heartbeat_timeout: 48h}
   storage:
     filesystem:
       chunks_directory: /srv/watching/lines/chunks
