@@ -11,9 +11,9 @@ chmod 0644 ca.crt
 cp ca.crt /usr/local/share/ca-certificates/internet.crt
 update-ca-certificates --fresh >/dev/null
 
-# blog and shop are behind Cloudflare, which this machine plays. direct is not.
+# All but direct are behind Cloudflare, which this machine plays.
 cat >>/etc/hosts <<'HOSTS'
-127.0.0.1 blog.example.com shop.example.com
+127.0.0.1 blog.example.com shop.example.com staging.example.com
 192.0.2.10 direct.example.com
 HOSTS
 

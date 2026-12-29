@@ -28,14 +28,14 @@ https://192.0.2.20:7070 {
 }
 
 # Cloudflare: visitors connect here, and it connects to the server from its own
-# address, with the certificate of the owner's zone (N5). /etc/hosts leads both
+# address, with the certificate of the owner's zone (N5). /etc/hosts leads these
 # domains to this machine.
 (cloudflare) {
 	header_up CF-Connecting-IP {remote_host}
 	header_up X-Forwarded-For {remote_host}
 }
 
-http://blog.example.com, http://shop.example.com {
+http://blog.example.com, http://shop.example.com, http://staging.example.com {
 	reverse_proxy 192.0.2.10:80 {
 		import cloudflare
 		transport http {
@@ -44,7 +44,7 @@ http://blog.example.com, http://shop.example.com {
 	}
 }
 
-https://blog.example.com, https://shop.example.com {
+https://blog.example.com, https://shop.example.com, https://staging.example.com {
 	tls internal
 	reverse_proxy https://192.0.2.10 {
 		import cloudflare

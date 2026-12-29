@@ -3,6 +3,7 @@
 import time
 from pathlib import Path
 
+import ab_tests
 import bench
 import pytest
 import releases
@@ -129,3 +130,23 @@ def following_server(follow: Path) -> Path:
     """web1 with blog on its first release, commit1."""
     load("following")
     return follow
+
+
+@pytest.fixture(scope="session")
+def split(follow: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Give blog an A/B test and a staging copy. Returns the config repo that says so."""
+    load("following")
+    config = ab_tests.split_blog(follow, tmp_path_factory.mktemp("split"))
+    releases.publish(2, tag="release-b")
+    releases.publish(3, tag="staging")
+    result = bench.apply("--tags", "apps", config=config)
+    assert result.returncode == 0, result.stdout[-3000:]
+    bench.snapshot("save", "split")
+    return config
+
+
+@pytest.fixture
+def split_server(split: Path) -> Path:
+    """web1 with commit1 as version a, commit2 as version b, and commit3 on staging."""
+    load("split")
+    return split

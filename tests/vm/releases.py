@@ -78,29 +78,32 @@ def move_tag(commit: str, tag: str = "release") -> None:
         docker image rm {IMAGE}:{commit} {IMAGE}:{tag} >/dev/null""")
 
 
-def publish(number: int, extra: str = "") -> str:
+def publish(number: int, extra: str = "", tag: str = "release") -> str:
     """Everything the workflow does. Example: publish(2) releases "commit2"."""
     digest = build(f"commit{number}", extra)
-    sign(digest, number)
-    move_tag(f"commit{number}")
+    sign(digest, number, tag=tag)
+    move_tag(f"commit{number}", tag)
     return digest
 
 
-def running(service: str = "web") -> str:
-    """The digest that a container of blog has now."""
-    shown = f"docker inspect --format '{{{{.Config.Image}}}}' app-blog-{service}-1"
+def running(service: str = "web", app: str = "blog") -> str:
+    """The digest that a container has now."""
+    shown = f"docker inspect --format '{{{{.Config.Image}}}}' app-{app}-{service}-1"
     return bench.as_root(f"{shown} || true").strip().rpartition("@")[2]
 
 
-def remembered() -> Settings:
-    """What the server says about blog. Example: remembered()["commit"]"""
-    return json.loads(bench.as_root("vps-deploy list").splitlines()[0])
+def remembered(tag: str = "release", app: str = "blog") -> Settings:
+    """What the server says about a release. Example: remembered()["commit"]"""
+    lines = [json.loads(line) for line in bench.as_root("vps-deploy list").splitlines()]
+    found = [line for line in lines if (line["app"], line["tag"]) == (app, tag)]
+    assert len(found) == 1, f"expected {app} and {tag} once in {lines}"
+    return found[0]
 
 
-def wait_until_running(digest: str, seconds: int) -> float:
+def wait_until_running(digest: str, seconds: int, service: str = "web") -> float:
     """Returns how long it took."""
     began = time.monotonic()
-    while running() != digest:
+    while running(service) != digest:
         if time.monotonic() - began > seconds:
             log = bench.as_root("journalctl -u vps-deploy -n 20 --no-pager -o cat")
             raise AssertionError(f"{digest} did not run within {seconds}s: {log}")
