@@ -1,0 +1,58 @@
+- name: Create the folder for the days that are not uploaded yet
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - /var/lib/vps-archive
+    - /var/lib/vps-archive/days
+
+# vps_metrics reads when it changed, for the alert about late uploads.
+- name: Count from now until the first upload
+  ansible.builtin.copy:
+    content: ""
+    dest: /var/lib/vps-archive/uploaded
+    force: false
+    owner: root
+    group: root
+    mode: "0600"
+  register: __archive_new
+
+- name: Install its units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - vps-archive-collect.service
+    - vps-archive-collect.timer
+    - vps-archive-upload.service
+    - vps-archive-upload.timer
+  register: __archive_units
+
+- name: Start the timers now and at boot
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    daemon_reload: "{{ __archive_units is changed }}"
+    state: "{{ 'restarted' if __archive_units is changed else 'started' }}"
+    enabled: true
+  loop:
+    - vps-archive-collect.timer
+    - vps-archive-upload.timer
+  # A preview did not write the units.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Upload what is there already, so that verify has something to read
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+  loop:
+    - vps-archive-collect.service
+    - vps-archive-upload.service
+  when: __archive_new is changed and not ansible_check_mode
+  # Monitoring never stops a run (M6). The timer tries again, and verify and an alert tell.
+  failed_when: false

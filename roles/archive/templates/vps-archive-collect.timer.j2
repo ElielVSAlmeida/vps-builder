@@ -1,0 +1,9 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Write down new log lines and numbers, by itself
+
+[Timer]
+OnCalendar={{ archive_collect_times }}
+
+[Install]
+WantedBy=timers.target

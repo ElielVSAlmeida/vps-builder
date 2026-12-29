@@ -50,6 +50,10 @@
     - role: collector
       tags: [apps]
       when: docker_is_ready | default(false) and monitoring is defined
+    # Needs the storage of the backups, and the list of logs that metrics writes.
+    - role: archive
+      tags: [apps]
+      when: docker_is_ready | default(false) and monitoring is defined and backup_storage is defined
     # Runs on this computer, once for all servers.
     - role: grafana
       tags: [apps]
