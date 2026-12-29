@@ -127,7 +127,9 @@ def look_now() -> None:
     # A start while it is busy only joins that look, which may have asked the registry before
     # the tag moved. A deploy of blog is busy for 5 seconds after its container is there.
     # Without the reset, systemd silently skips the sixth start within 10 seconds.
-    bench.as_root("""state() { systemctl show --property ActiveState --value vps-deploy.service; }
+    bench.as_root(
+        """state() { systemctl show --property ActiveState --value vps-deploy.service; }
         while [ "$(state)" = activating ]; do sleep 0.2; done
         systemctl reset-failed vps-deploy.service
-        systemctl start vps-deploy.service || true""")
+        systemctl start vps-deploy.service || true"""
+    )
