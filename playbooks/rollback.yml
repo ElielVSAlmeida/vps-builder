@@ -1,0 +1,36 @@
+# Started by bin/rollback, which sets every rollback_ variable.
+- name: Go back to the release from before (P5)
+  hosts: servers
+  gather_facts: false
+  become: true
+  tasks:
+    # Ansible would also take the name of a group, and go back on every server in it.
+    - name: Refuse more than one server at once
+      ansible.builtin.assert:
+        that: inventory_hostname == rollback_server
+        fail_msg: "'{{ rollback_server }}' is not the name of one server. Expected one of: {{ groups.servers | join(', ') }}"
+        quiet: true
+      become: false
+
+    # In the background of the server, so that a lost connection does not cut it off.
+    - name: Start the older release and wait until it answers
+      ansible.builtin.command:
+        argv: "{{ ['/usr/local/sbin/vps-deploy', 'rollback', rollback_app] + ([rollback_version] | select) }}"
+      changed_when: true
+      failed_when: false # the next step says why
+      async: 2400
+      poll: 2
+      register: __rollback_result
+
+    - name: Say what went wrong
+      ansible.builtin.fail:
+        msg: "{{ __rollback_answer.reason | default(__rollback_result.stderr | default('unknown'), true) }}"
+      vars:
+        __rollback_answer: "{{ __rollback_result.stdout_lines | default([]) | last | default('{}', true) | from_json }}"
+      when: __rollback_result.rc | default(1) != 0
+
+    - name: Say what runs now
+      ansible.builtin.debug:
+        msg: >-
+          {{ rollback_app }} runs commit {{ (__rollback_result.stdout_lines | last | from_json).commit }} again.
+          Its data did not change. It stays on this version until a newer release arrives.
