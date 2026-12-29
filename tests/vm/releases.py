@@ -30,6 +30,14 @@ def make_keys() -> str:
         openssl ec -in blog.pem -pubout 2>/dev/null""")
 
 
+def replace_key() -> str:
+    """The old one stays, as the signer "old". Returns the public half of the new one."""
+    return bench.as_root(f"""set -e; umask 077; cd {FOLDER}
+        for half in pem key pub; do mv blog.$half old.$half; done
+        openssl ecparam -name prime256v1 -genkey -noout -out blog.pem 2>/dev/null
+        openssl ec -in blog.pem -pubout 2>/dev/null""")
+
+
 def follow_releases(folder: Path) -> Path:
     """A config repo in which blog follows releases from a private registry."""
     login, key = private_registry.start(), make_keys()

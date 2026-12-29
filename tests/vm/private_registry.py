@@ -25,14 +25,23 @@ WantedBy=multi-user.target
 """
 
 
-def start() -> dict[str, str]:
-    """Returns the login, as it belongs in registry_logins."""
+def replace_token() -> dict[str, str]:
+    """From now on only the new one gets in. The registry notices a changed file itself."""
     login = {"registry": "localhost:5000", "user": "reader", "token": token_hex(20)}
     make_hash = "caddy hash-password --algorithm bcrypt --bcrypt-cost 5 --plaintext"
     bench.as_root(
         f"""set -e
         umask 022; mkdir -p {FOLDER}
-        echo "reader:$(docker exec web-caddy-1 {make_hash} {login["token"]})" > {FOLDER}/htpasswd
+        echo "reader:$(docker exec web-caddy-1 {make_hash} {login["token"]})" > {FOLDER}/htpasswd"""
+    )
+    return login
+
+
+def start() -> dict[str, str]:
+    """Returns the login, as it belongs in registry_logins."""
+    login = replace_token()
+    bench.as_root(
+        f"""set -e
         docker create --name registry {IMAGE}
         docker cp registry:/bin/registry {FOLDER}/registry
         docker cp registry:/etc/distribution/config.yml {FOLDER}/config.yml
