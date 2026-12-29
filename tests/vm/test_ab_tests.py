@@ -143,9 +143,11 @@ def test_P9_staging_is_private_and_shows_the_version_that_you_choose(
 
 def check_that_removing_it_shows_no_hash(config: Path) -> None:
     """It is then only in the old settings of the web server, which a diff shows too."""
-    (config / ab_tests.STAGING).rename(config / "staging.away")
+    for file in (ab_tests.STAGING, ab_tests.STAGING_SECRETS):
+        (config / file).rename(config / Path(file).name)
     preview = bench.apply("--tags", "apps", "--check", "--diff", config=config)
-    (config / "staging.away").rename(config / ab_tests.STAGING)
+    for file in (ab_tests.STAGING, ab_tests.STAGING_SECRETS):
+        (config / Path(file).name).rename(config / file)
     assert preview.returncode == 0, preview.stdout[-3000:]
     assert "Describe the websites" in preview.stdout
     assert "$2a$" not in preview.stdout, "the preview prints the hash of a password"

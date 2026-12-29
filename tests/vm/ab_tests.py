@@ -10,6 +10,7 @@ import yaml
 
 BLOG = "apps/web1/blog.yml"
 STAGING = "apps/web1/blog-staging.yml"
+STAGING_SECRETS = "apps/web1/blog-staging.sops.yml"
 PASSWORD = secrets.token_hex(12)
 LOGIN = ("--user", f"owner:{PASSWORD}")
 
@@ -59,7 +60,5 @@ def split_blog(following: Path, folder: Path) -> Path:
     (folder / BLOG).write_text(yaml.safe_dump(blog, sort_keys=False))
     copy = staging_copy(blog["release"])
     (folder / STAGING).write_text(yaml.safe_dump(copy, sort_keys=False))
-    bench.write_secrets(
-        folder, "apps/web1/blog-staging.sops.yml", {"login_hash": password_hash()}
-    )
+    bench.write_secrets(folder, STAGING_SECRETS, {"login_hash": password_hash()})
     return folder
