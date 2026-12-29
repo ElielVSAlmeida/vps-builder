@@ -1,0 +1,51 @@
+# The date does not change, so asking once per run is enough, and the program itself needs
+# no way to the internet.
+- name: Ask GitHub when the token for images ends (S10)
+  ansible.builtin.uri:
+    url: https://api.github.com/user
+    headers:
+      Authorization: Bearer {{ __metrics_github[0].token }}
+  no_log: true
+  register: __metrics_github_answer
+  when: __metrics_github | length > 0
+  # Monitoring never stops the apps from being installed (M6).
+  failed_when: false
+
+- name: Create the folder for its settings
+  ansible.builtin.file:
+    path: /etc/vps-metrics
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write what to look at (M1)
+  ansible.builtin.copy:
+    content: "{{ __metrics_settings | to_nice_json }}"
+    dest: /etc/vps-metrics/settings.json
+    owner: root
+    group: root
+    mode: "0600"
+  register: __metrics_written
+
+- name: Install its unit
+  ansible.builtin.template:
+    src: vps-metrics.service.j2
+    dest: /etc/systemd/system/vps-metrics.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: __metrics_unit
+
+- name: Write the numbers down every 15 seconds, from now on and at boot
+  ansible.builtin.systemd_service:
+    name: vps-metrics.service
+    daemon_reload: "{{ __metrics_unit is changed }}"
+    state: "{{ 'restarted' if __metrics_changed else 'started' }}"
+    enabled: true
+  vars:
+    __metrics_changed: >-
+      {{ __metrics_written is changed or __metrics_unit is changed
+         or server_programs_changed | default(false) }}
+  # A preview did not write the unit.
+  ignore_errors: "{{ ansible_check_mode }}"

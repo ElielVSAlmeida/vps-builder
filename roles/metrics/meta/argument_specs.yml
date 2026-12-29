@@ -1,0 +1,22 @@
+argument_specs:
+  main:
+    short_description: Writes down how the apps, backups and releases are doing, every 15 seconds (M1)
+    description:
+      - Runs as root, because only root may ask Docker. Nothing can send it anything, and it
+        cannot reach the internet. The role collector sends on what it writes.
+    options:
+      metrics_apps:
+        type: list
+        elements: dict
+        required: true
+        description: The app files, checked and completed by app_config.
+      metrics_web_mode:
+        type: str
+        required: true
+        choices: [cloudflare, direct]
+        description: With cloudflare, the date of its certificate is watched too.
+      metrics_logins:
+        type: list
+        elements: dict
+        required: true
+        description: The registry logins. GitHub is asked when its token expires.

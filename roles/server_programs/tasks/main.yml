@@ -17,6 +17,12 @@
   loop: "{{ __server_programs_files }}"
   loop_control:
     label: "{{ item | dirname | basename }}/{{ item | basename }}"
+  register: __server_programs_installed
+
+# Most start again for every job. One that keeps running needs a restart to change.
+- name: Tell the next roles whether a program changed
+  ansible.builtin.set_fact:
+    server_programs_changed: "{{ __server_programs_installed is changed }}"
 
 - name: Make each one a command
   ansible.builtin.template:
