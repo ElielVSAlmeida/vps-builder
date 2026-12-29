@@ -10,28 +10,20 @@ argument_specs:
         type: str
         required: true
         description: What every line and number is labelled with.
-      collector_monitoring:
+      collector_metrics_service:
         type: dict
         required: true
-        description: The monitoring settings of the config repo, checked by monitoring_check.
+        description: Where numbers go.
         options:
-          metrics:
-            type: dict
-            required: true
-            description: Where numbers go.
-            options:
-              url: {type: str, required: true, description: Address that ends in /api/prom/push.}
-              user: {type: str, required: true, description: Its number at Grafana Cloud.}
-          logs:
-            type: dict
-            required: true
-            description: Where logs go.
-            options:
-              url: {type: str, required: true, description: Address that ends in /loki/api/v1/push.}
-              user: {type: str, required: true, description: Its number at Grafana Cloud.}
-          grafana_url: {type: str, description: Only for the role grafana.}
-          checks_url: {type: str, description: Only for the role grafana.}
-          email: {type: str, description: Only for the role grafana.}
+          url: {type: str, required: true, description: Address that ends in /api/prom/push.}
+          user: {type: str, required: true, description: Its number at Grafana Cloud.}
+      collector_logs_service:
+        type: dict
+        required: true
+        description: Where logs go.
+        options:
+          url: {type: str, required: true, description: Address that ends in /loki/api/v1/push.}
+          user: {type: str, required: true, description: Its number at Grafana Cloud.}
       collector_token:
         type: str
         required: true

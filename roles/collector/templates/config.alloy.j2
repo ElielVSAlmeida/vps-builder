@@ -63,10 +63,10 @@ prometheus.remote_write "grafana" {
 	external_labels = {server = "{{ collector_server }}"}
 
 	endpoint {
-		url = "{{ collector_monitoring.metrics.url }}"
+		url = "{{ collector_metrics_service.url }}"
 
 		basic_auth {
-			username      = "{{ collector_monitoring.metrics.user }}"
+			username      = "{{ collector_metrics_service.user }}"
 			password_file = sys.env("CREDENTIALS_DIRECTORY") + "/token"
 		}
 {% if collector_ca %}
@@ -253,11 +253,11 @@ loki.write "grafana" {
 	external_labels = {server = "{{ collector_server }}"}
 
 	endpoint {
-		url                 = "{{ collector_monitoring.logs.url }}"
+		url                 = "{{ collector_logs_service.url }}"
 		max_backoff_retries = 0 // never give up, so nothing is lost while Grafana is away
 
 		basic_auth {
-			username      = "{{ collector_monitoring.logs.user }}"
+			username      = "{{ collector_logs_service.user }}"
 			password_file = sys.env("CREDENTIALS_DIRECTORY") + "/token"
 		}
 {% if collector_ca %}
