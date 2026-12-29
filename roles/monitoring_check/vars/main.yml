@@ -1,0 +1,43 @@
+__monitoring_check_values:
+  monitoring.metrics.url: "{{ (monitoring_check_settings.metrics | default({}, true)).url | default('') }}"
+  monitoring.metrics.user: "{{ (monitoring_check_settings.metrics | default({}, true)).user | default('') }}"
+  monitoring.logs.url: "{{ (monitoring_check_settings.logs | default({}, true)).url | default('') }}"
+  monitoring.logs.user: "{{ (monitoring_check_settings.logs | default({}, true)).user | default('') }}"
+  monitoring.grafana_url: "{{ monitoring_check_settings.grafana_url | default('') }}"
+  monitoring.checks_url: "{{ monitoring_check_settings.checks_url | default('') }}"
+  monitoring.email: "{{ monitoring_check_settings.email | default('') }}"
+  monitoring_server_token: "{{ monitoring_check_server_token }}"
+  monitoring_grafana_token: "{{ monitoring_check_grafana_token }}"
+  monitoring_checks_token: "{{ monitoring_check_checks_token }}"
+  monitoring_heartbeat_url: "{{ monitoring_check_heartbeat_url }}"
+
+# Long enough that the placeholders of the example do not fit either.
+__monitoring_check_rules:
+  monitoring.metrics.url:
+    pattern: '^https://[^/\s]+/api/prom/push$'
+    expected: https:// and an address that ends in /api/prom/push
+  monitoring.metrics.user: {pattern: '^[0-9]+$', expected: a number}
+  monitoring.logs.url:
+    pattern: '^https://[^/\s]+/loki/api/v1/push$'
+    expected: https:// and an address that ends in /loki/api/v1/push
+  monitoring.logs.user: {pattern: '^[0-9]+$', expected: a number}
+  monitoring.grafana_url:
+    pattern: '^https://[^/\s]+$'
+    expected: the address of your Grafana without a / at the end, such as https://NAME.grafana.net
+  monitoring.checks_url:
+    pattern: '^https://\S*[^/\s]$'
+    expected: the address of the API of Synthetic Monitoring without a / at the end
+  monitoring.email: {pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$', expected: the email address for alerts}
+  # A server that has this one by mistake could switch off its own alerts.
+  monitoring_server_token:
+    pattern: '^(?!glsa_)\S{20,}$'
+    expected: the token that can only send, which does not begin with glsa_
+  monitoring_grafana_token:
+    pattern: '^glsa_\S{20,}$'
+    expected: the token of the service account, which begins with glsa_
+  monitoring_checks_token:
+    pattern: '^\S{20,}$'
+    expected: the access token of Synthetic Monitoring
+  monitoring_heartbeat_url:
+    pattern: '^https://\S{20,}$'
+    expected: the ping address of your check at Healthchecks.io

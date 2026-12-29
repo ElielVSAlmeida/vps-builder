@@ -1,0 +1,23 @@
+# Emails when something is wrong, and logs and dashboards at Grafana Cloud. For all servers.
+# Copy this to group_vars/all.sops.yml in my-servers and fill it in. docs/setup.md tells
+# where to find each value. Then encrypt it before the next commit:
+#   sops encrypt --in-place group_vars/all.sops.yml
+monitoring:
+  email: YOUR_EMAIL
+  grafana_url: https://NAME.grafana.net
+  checks_url: CHECKS_API_ADDRESS
+  metrics:
+    url: PROMETHEUS_PUSH_ADDRESS
+    user: PROMETHEUS_USER_NUMBER
+  logs:
+    url: LOKI_PUSH_ADDRESS
+    user: LOKI_USER_NUMBER
+
+# Can only send. The servers get this one and no other.
+monitoring_server_token: SERVER_TOKEN
+# Changes alerts and dashboards. It stays on your computer.
+monitoring_grafana_token: GRAFANA_TOKEN
+# Changes the checks of your websites from outside. It stays on your computer.
+monitoring_checks_token: CHECKS_TOKEN
+# The private address that Healthchecks.io gave you.
+monitoring_heartbeat_url: HEARTBEAT_ADDRESS

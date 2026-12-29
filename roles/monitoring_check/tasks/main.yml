@@ -1,0 +1,12 @@
+# Never print a value, also when it is wrong: someone may have mixed up the fields. A
+# failed loop prints its item, so it goes over the names only.
+- name: Refuse missing or impossible monitoring settings (M1, M2)
+  ansible.builtin.assert:
+    that: __monitoring_check_values[item] is match(__monitoring_check_rules[item].pattern)
+    fail_msg: >-
+      Your config repo has no usable {{ item }}. Expected {{ __monitoring_check_rules[item].expected }}.
+      See docs/setup.md, step 10. Without "monitoring" in group_vars/all.yml, nothing is watched.
+      Nothing was changed.
+    quiet: true
+  loop: "{{ __monitoring_check_rules | list }}"
+  when: monitoring_check_settings | length > 0

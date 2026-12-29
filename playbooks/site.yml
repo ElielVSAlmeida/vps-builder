@@ -7,6 +7,7 @@
     - {role: config_check, tags: [always]}
     - {role: app_config, tags: [always]}
     - {role: backup_check, tags: [always]}
+    - {role: monitoring_check, tags: [always]}
     - {role: connection, tags: [always]}
     - {role: server_check, tags: [always]}
     # Everything before this only looks. Everything after it may change the server.
@@ -42,7 +43,11 @@
     - role: backup
       tags: [apps]
       when: docker_is_ready | default(false) and backup_storage is defined
+    # After the apps, so that nothing about monitoring can keep one from starting (M6).
     - role: metrics
+      tags: [apps]
+      when: docker_is_ready | default(false) and monitoring is defined
+    - role: collector
       tags: [apps]
       when: docker_is_ready | default(false) and monitoring is defined
 
