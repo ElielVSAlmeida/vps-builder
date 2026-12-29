@@ -31,8 +31,8 @@
     # From here on the login is proven, so an app that does not start cannot get in its way.
     - {role: swap, tags: [apps]}
     - {role: docker, tags: [apps]}
-    - {role: registries, tags: [apps]}
     # The defaults are for --tags access. It skips docker, but still checks the input of these.
+    - {role: registries, tags: [apps], when: docker_is_ready | default(false)}
     - {role: apps, tags: [apps], when: docker_is_ready | default(false)}
     - {role: web, tags: [apps], when: docker_is_ready | default(false)}
     - {role: old_apps, tags: [apps], when: docker_is_ready | default(false)}
