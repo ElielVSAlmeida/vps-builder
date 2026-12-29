@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Saves or restores both test machines, running programs included.
+"""Saves or restores both test machines, or one, running programs included.
 
 Example: tests/vm/snapshot save fresh
 Example: tests/vm/snapshot load fresh
+Example: tests/vm/snapshot load fresh web1
 """
 
 import socket
@@ -36,6 +37,7 @@ def ask_qemu(machine: str, command: str) -> None:
 
 
 if __name__ == "__main__":
-    action, name = sys.argv[1:]
+    action, name, *chosen = sys.argv[1:]
+    machines = chosen or ["web1", "outside"]
     with ThreadPoolExecutor() as pool:
-        list(pool.map(ask_qemu, ("web1", "outside"), [f"{action}vm {name}"] * 2))
+        list(pool.map(ask_qemu, machines, [f"{action}vm {name}"] * len(machines)))
