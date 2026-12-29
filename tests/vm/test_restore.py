@@ -129,13 +129,16 @@ def test_B5_a_restore_that_fails_leaves_the_app_as_it_was() -> None:
 
 
 @pytest.mark.usefixtures("installed_server")
-def test_B1_data_of_a_restore_that_was_cut_off_is_not_copied() -> None:
-    """Half of the data would become the newest backup."""
+def test_B1_data_of_a_restore_that_was_cut_off_is_not_used() -> None:
+    """Half of the data would become the newest backup, or visitors would add to it."""
     write("first")
     copy_now()
     bench.as_root(f"mv {BLOG}/data {BLOG}/data-being-replaced; mkdir {BLOG}/data")
     answer = bench.as_root("vps-backup copy blog || true")
     assert "a restore of this app was cut off" in answer
+    result = bench.apply("--tags", "apps")
+    assert result.returncode != 0
+    assert "A restore of blog was cut off" in result.stdout
 
     bench.as_root("vps-backup restore blog && vps-backup copy blog")
     assert read() == ["first"] * 4
