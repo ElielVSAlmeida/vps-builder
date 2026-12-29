@@ -5,12 +5,21 @@ Needs the test machines: tests/vm/start
 
 import bench
 import pytest
+from watched import wait_for
 
 pytestmark = pytest.mark.usefixtures("installed_server")
 
 ADMIN = "admin:$(sudo grep -oP '^GF_SECURITY_ADMIN_PASSWORD=\\K.*' /etc/internet/grafana.env)"
 GRAFANA = f'curl -sS --fail-with-body --user "{ADMIN}" http://127.0.0.1:3000/api/v1/provisioning'
 NOTHING = "true"
+
+
+def verify_passes(check: str) -> bool:
+    """Shows what verify said if it did not. Example: verify_passes("test_M1_messages")"""
+    result = bench.verify("-k", check)
+    if result.returncode:
+        print(result.stdout[-3000:])
+    return result.returncode == 0
 
 
 @pytest.mark.parametrize(
@@ -60,8 +69,8 @@ NOTHING = "true"
 def test_H6_broken_monitoring_is_reported(
     on_the_server: str, at_grafana: str, check: str
 ) -> None:
-    passed = bench.verify("-k", check)
-    assert passed.returncode == 0, passed.stdout[-3000:]
+    # The machines were just restored, and Grafana looks at its alerts once a minute.
+    wait_for(lambda: verify_passes(check), f"passing {check}")
     bench.as_root(on_the_server)
     bench.outside(at_grafana).check_returncode()
     result = bench.verify("-k", check)
