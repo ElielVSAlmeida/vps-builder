@@ -56,6 +56,7 @@ class Page(BaseHTTPRequestHandler):
             "version": os.environ.get("AB_VERSION"),
             "color": os.environ.get("COLOR"),
             "login": self.headers.get("Authorization"),
+            "request_id": self.headers.get("X-Request-ID"),
             "crashes": self.crashes,
             "writes": {name: can_write(name) for name in FOLDERS},
             "worker": HEARTBEAT.exists() and time.time() - HEARTBEAT.stat().st_mtime,
