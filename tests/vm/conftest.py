@@ -27,8 +27,8 @@ def right_time_at_boot() -> float:
     Asked over the internet once per run, because it takes about 13 seconds. This
     computer's own clock can be wrong or get corrected during a run. Its uptime cannot.
     """
-    ask = "sudo systemctl restart chrony && chronyc waitsync 30 0 0 1 >&2 && date +%s.%N"
-    answer = bench.outside(ask)
+    wait = "sudo systemctl restart chrony && chronyc waitsync 30 0 0 1 >&2"
+    answer = bench.outside(f"{wait} && date +%s.%N")
     assert answer.returncode == 0, f"no time from the internet: {answer.stderr}"
     return float(answer.stdout) - time.clock_gettime(time.CLOCK_BOOTTIME)
 
