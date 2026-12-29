@@ -36,8 +36,12 @@ copy:
     others=$(psql --quiet --no-align --tuples-only --username=app --command="
       SELECT datname FROM pg_database WHERE NOT datistemplate AND datname NOT IN ('app', 'postgres')
       UNION ALL SELECT rolname FROM pg_roles WHERE rolname <> 'app' AND rolname !~ '^pg_'") || exit 1
-    if [ -n "$others" ]; then
-      echo "only the database and user 'app' can be copied, but there is also: $others" >&2
+    # Every PostgreSQL has a database 'postgres', which an app can use by mistake.
+    strays=$(psql --quiet --no-align --tuples-only --username=app --dbname=postgres --command="
+      SELECT 'postgres.' || tablename FROM pg_tables
+      WHERE schemaname NOT IN ('pg_catalog', 'information_schema')") || exit 1
+    if [ -n "$others$strays" ]; then
+      echo "only the database and user 'app' can be copied, but there is also:" $others $strays >&2
       exit 1
     fi
     exec pg_dump --username=app --dbname=app

@@ -40,6 +40,17 @@ def test_B1_copies_go_on_after_a_power_cut() -> None:
     bench.as_root("vps-backup clean")  # the only command that a lock keeps out
 
 
+def test_B1_data_outside_the_database_app_is_not_left_out_silently() -> None:
+    """An address that ends in /postgres works too, but that database is not copied."""
+    stop_copies()
+    table = "CREATE TABLE stray (number int)"
+    psql = "docker exec app-blog-postgres-1 psql --username=app --dbname=postgres"
+    bench.as_root(f'{psql} --command="{table}"')
+    answer = bench.as_root("vps-backup copy blog || true")
+    assert "only the database and user 'app' can be copied" in answer
+    assert "postgres.stray" in answer
+
+
 def test_B1_storage_that_is_away_does_not_stop_the_apps() -> None:
     """restic would wait for hours. The unit's limit ends it, and the next run works."""
     stop_copies()
