@@ -17,3 +17,38 @@ least_memory: 512m
 processes: 2000 # it starts about 180 threads before the first query
 open_files: 262144
 stop_seconds: 60
+
+# ClickHouse writes the copy to its own data folder first, which takes as much space again.
+# The fixed time makes equal copies equal byte by byte, so they are stored only once.
+copy:
+  - bash
+  - -c
+  - |
+    set -eo pipefail
+    export CLICKHOUSE_USER=app CLICKHOUSE_PASSWORD="$(cat /run/secrets/clickhouse_password)"
+    folder=/var/lib/clickhouse/backups
+    trap 'rm -rf "$folder/copy"' EXIT
+    rm -rf "$folder/copy"
+    clickhouse-client --query "
+      SELECT throwIf(sum(bytes_on_disk) * 1.2 > (SELECT min(free_space) FROM system.disks),
+        'not enough free disk space for a copy') FROM system.parts FORMAT Null"
+    clickhouse-client --query "BACKUP ALL TO File('copy') FORMAT Null"
+    tar --sort=name --mtime=@0 -C "$folder" -cf - copy
+load:
+  - bash
+  - -c
+  - |
+    set -eo pipefail
+    export CLICKHOUSE_USER=app CLICKHOUSE_PASSWORD="$(cat /run/secrets/clickhouse_password)"
+    folder=/var/lib/clickhouse/backups
+    trap 'rm -rf "$folder/copy"' EXIT
+    mkdir -p "$folder"
+    tar -C "$folder" -xf -
+    clickhouse-client --query "RESTORE ALL FROM File('copy') FORMAT Null"
+contents:
+  - bash
+  - -c
+  - |
+    export CLICKHOUSE_USER=app CLICKHOUSE_PASSWORD="$(cat /run/secrets/clickhouse_password)"
+    clickhouse-client --query "SELECT ifNull(sum(total_rows), 0) FROM system.tables
+      WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA')"

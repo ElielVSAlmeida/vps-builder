@@ -32,6 +32,10 @@ Every app gets its own copy of the service. It has no way to the internet, only 
 | `login` | yes | Shell command that succeeds only if `$PASSWORD` lets the user `app` in. It must connect to the service by name, because many services let anyone in from `localhost`. |
 | `least_memory` | yes | The smallest amount it works with, in MB, such as `128m`. Apps that give it less are refused. |
 | `processes` | yes | How many processes and threads it may have |
+| `copy` | yes | Command for backups that prints a copy of everything while the service runs. See below. |
+| `load` | yes | Command that reads such a copy from its input and puts it into an empty service |
+| `contents` | yes | Command that prints one number: how much is in it, such as keys or tables with rows. 0 must mean empty. |
+| `load_while` | | `stopped`, if the service only reads a copy when it starts. `load` then runs alone in a container of its own, with the same data folder. |
 | `command` | | Replaces the image's command |
 | `environment` | | Variables. Never put a password here: they show up in `docker inspect`. |
 | `scratch` | | Folders that must be writable but may be lost. `/tmp` is always there; everything else is read-only. |
@@ -45,6 +49,15 @@ Every app gets its own copy of the service. It has no way to the internet, only 
 
 - `adaptor_memory_bytes`: what the app file gives it. Most services need to be told, or they take more than they have and are killed.
 - `adaptor_password`: only in the config files. Prefer the password file, or a hash if the service accepts one.
+
+### Backups
+
+`copy`, `load` and `contents` run in the service's container, so they can read its password from `/run/secrets/<name>_password`.
+
+- **`copy` must fail if anything is missing.** Its exit code decides whether the copy is kept. If the service can hold more than `copy` prints, check for that and stop, as PostgreSQL does here.
+- **Use the service's own way to make a copy.** Its files change while it runs, and a copy of them may not start.
+- **If it can only write to a file,** let it write below `data`, print the file, and remove it with `trap`. `/tmp` is part of the container's memory.
+- **`load` must fail if the copy is damaged.** It does not have to notice that the end is missing, because the backup program checks that everything arrived.
 
 ### Common problems
 

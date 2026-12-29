@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import yaml
 from conftest import PROJECT
+from vps_backup.settings import FILES
 
 ADAPTORS = PROJECT / "roles/apps/adaptors"
 NAMES = sorted(folder.name for folder in ADAPTORS.iterdir() if folder.is_dir())
@@ -24,8 +25,12 @@ REQUIRED = {
     "login": str,
     "least_memory": str,
     "processes": int,
+    "copy": list,
+    "load": list,
+    "contents": list,
 }
 OPTIONAL = {
+    "load_while": str,
     "command": list,
     "environment": dict,
     "scratch": list,
@@ -75,6 +80,14 @@ def test_S2_adaptor_tries_its_password_over_the_network(name: str) -> None:
     login = read(name)["login"]
     assert "$PASSWORD" in login
     assert re.search(rf"\b{name}\b", login), f"must connect to the address {name}"
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_B1_adaptor_can_be_copied_and_brought_back(name: str) -> None:
+    """A database without these would be missing in every backup, and nobody would know."""
+    settings = read(name)
+    assert settings.get("load_while", "running") in ("running", "stopped")
+    assert name != FILES, f"{name} is the name of the app's own files in a backup"
 
 
 @pytest.mark.parametrize("name", NAMES)
