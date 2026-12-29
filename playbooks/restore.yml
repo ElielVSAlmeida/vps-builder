@@ -1,0 +1,74 @@
+# Started by bin/restore, which sets every restore_ variable.
+- name: Bring apps back from their backups (B5, B6)
+  hosts: servers
+  gather_facts: false
+  become: true
+  tags: [restore]
+  tasks:
+    # Ansible would also take the name of a group, and restore every server in it.
+    - name: Refuse more than one server at once
+      ansible.builtin.assert:
+        that: inventory_hostname == restore_server
+        fail_msg: "'{{ restore_server }}' is not the name of one server. Expected one of: {{ groups.servers | join(', ') }}"
+        quiet: true
+      become: false
+
+    # So that a copy made while you read the question is not restored without a word.
+    - name: Remember which time the question is about
+      ansible.builtin.command: date --iso-8601=seconds
+      changed_when: false
+      register: __restore_now
+
+    - name: Start fresh, without the older copies
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/vps-backup, start-fresh, "{{ restore_app }}"]
+      changed_when: true
+      when: restore_start_fresh | bool
+
+    - name: Replace the data
+      when: not restore_start_fresh | bool
+      vars:
+        __restore_what: >-
+          {{ ([restore_app] if restore_app else [])
+             + ['--at', restore_at | default(__restore_now.stdout, true)] }}
+      block:
+        - name: Choose the copies
+          ansible.builtin.command:
+            argv: "{{ ['/usr/local/sbin/vps-backup', 'choose'] + __restore_what }}"
+          changed_when: false
+          register: __restore_choice
+
+        - name: Ask first
+          ansible.builtin.pause:
+            prompt: |-
+              On {{ inventory_hostname }}, the data of these apps will be replaced with the copies from
+              {{ __restore_choice.stdout_lines | map('regex_replace', '^', '  ') | join('\n') }}
+              The apps stop meanwhile. What they saved since then stays on the server, in a folder
+              next to the new data, but the apps no longer see it. Type yes to go on
+          register: __restore_answer
+          when: not restore_without_asking | bool
+
+        - name: Stop unless the answer is yes
+          ansible.builtin.assert:
+            that: __restore_answer.user_input | trim | lower == 'yes'
+            fail_msg: The answer was not "yes". Nothing was changed.
+            quiet: true
+          when: not restore_without_asking | bool
+
+        # In the background of the server, so that a lost connection does not cut it off.
+        - name: Load the copies
+          ansible.builtin.command:
+            argv: "{{ ['/usr/local/sbin/vps-backup', 'restore'] + __restore_what }}"
+          changed_when: true
+          async: 14400
+          poll: 5
+          register: __restore_result
+
+        - name: Tell where the data from before is
+          ansible.builtin.debug:
+            msg: "{{ __restore_result.stdout_lines | map('from_json') | list }}"
+
+# Gives the databases their current passwords, asks every app's health address, and
+# makes a new copy when the settings changed.
+- name: Check the apps
+  ansible.builtin.import_playbook: site.yml

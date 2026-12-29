@@ -116,9 +116,9 @@ def fetch(url: str, *options: str) -> Result:
     )
 
 
-def snapshot(action: str, name: str) -> None:
-    """Example: snapshot("load", "fresh")"""
-    run("tests/vm/snapshot", action, name).check_returncode()
+def snapshot(action: str, name: str, *machines: str) -> None:
+    """Of both machines, unless you name some. Example: snapshot("load", "fresh")"""
+    run("tests/vm/snapshot", action, name, *machines).check_returncode()
 
 
 def config_with(folder: Path, file: str, change: Any) -> Path:
@@ -130,9 +130,15 @@ def config_with(folder: Path, file: str, change: Any) -> Path:
     return folder
 
 
-def set_secret(config: Path, name: str, value: Any) -> None:
-    """Add a value to web1's encrypted file. Example: set_secret(copy, "registry_logins", [])"""
-    file = config / "host_vars/web1/secrets.sops.yml"
+SERVER_SECRETS = "host_vars/web1/secrets.sops.yml"
+BLOG_SECRETS = "apps/web1/blog.sops.yml"
+
+
+def set_secret(
+    config: Path, name: str, value: Any, where: str = SERVER_SECRETS
+) -> None:
+    """Set a value in an encrypted file. Example: set_secret(copy, "registry_logins", [])"""
+    file = config / where
     sops = (".tools/sops", "--config", str(config / ".sops.yaml"))
     # "sops set" takes no lists.
     run(*sops, "decrypt", "--in-place", str(file)).check_returncode()

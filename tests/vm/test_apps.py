@@ -13,14 +13,12 @@ import bench
 import probe
 import pytest
 import sample_apps
-import yaml
 from test_websites import report
 
 pytestmark = pytest.mark.usefixtures("installed_server")
 
 BLOG = "apps/web1/blog.yml"
 SHOP = "apps/web1/shop.yml"
-SECRETS = "apps/web1/blog.sops.yml"
 ADAPTORS = sample_apps.adaptors()
 INTERNET = "192.0.2.20 8443"
 
@@ -68,15 +66,6 @@ def test_N6_database_has_no_internet_and_keeps_its_data_on_the_server(
     assert bench.as_root(f"ls -A /srv/apps/blog/data/{name}"), "data is kept elsewhere"
 
 
-def change_password(config: Path, name: str, password: str) -> None:
-    file = config / SECRETS
-    sops = [".tools/sops", "--config", str(config / ".sops.yaml")]
-    bench.run(*sops, "decrypt", "--in-place", str(file)).check_returncode()
-    values = yaml.safe_load(file.read_text())
-    file.write_text(yaml.safe_dump({**values, f"{name}_password": password}))
-    bench.run(*sops, "encrypt", "--in-place", str(file)).check_returncode()
-
-
 def lets_in(name: str, password: str) -> bool:
     there = f"docker exec --env PASSWORD={password} app-blog-{name}-1 sh -c"
     login = ADAPTORS[name]["login"].replace("'", "'\\''")
@@ -91,7 +80,7 @@ def test_S4_C4_new_passwords_and_a_removed_app(tmp_path: Path) -> None:
     bench.as_root(f"{psql} 'CREATE TABLE kept (id int)'")
     config = bench.config_with(tmp_path, BLOG, lambda app: app.update(cpus=0.4))
     for name, password in new.items():
-        change_password(config, name, password)
+        bench.set_secret(config, f"{name}_password", password, bench.BLOG_SECRETS)
     (config / SHOP).unlink()
     # --diff prints what changes in each file, and must leave out the secrets.
     result = bench.apply("--tags", "apps", "--diff", config=config)

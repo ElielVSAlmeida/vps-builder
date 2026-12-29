@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Replaces the data of one app, or of all apps, with a backup (B5, B6). It shows the time of
+# each copy and asks before it changes anything. The data from before stays on the server.
+# Example: bin/restore ../my-servers web1 blog
+# Example: bin/restore ../my-servers web1 blog --at "2026-12-29 14:00"
+# Example: bin/restore ../my-servers web1            all apps, such as on a new server
+# Example: bin/restore ../my-servers web1 blog --start-fresh
+#          On a new server, when you do not want the old data of an app back.
+set -euo pipefail
+
+usage() {
+    sed -n '2,9s/^# \{0,1\}//p' "$0" >&2
+    exit 2
+}
+
+# shellcheck source=bin/environment
+source "$(dirname "$0")/environment" "${1:-}"
+shift
+server=${1:-}
+[[ -n $server && $server != -* ]] || usage
+shift
+
+app='' at='' fresh=false without_asking=false
+if [[ $# -gt 0 && $1 != -* ]]; then
+    app=$1
+    shift
+fi
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --at) at=${2:?--at needs a time, such as "2026-12-29 14:00"}; shift ;;
+        --start-fresh) fresh=true ;;
+        --yes) without_asking=true ;;
+        *) usage ;;
+    esac
+    shift
+done
+if [[ $fresh == true && -z $app ]]; then
+    echo "--start-fresh needs the name of one app" >&2
+    exit 2
+fi
+
+ask=(--ask-become-pass)
+[[ -z ${ANSIBLE_BECOME_PASSWORD_FILE:-} ]] || ask=()
+
+# As JSON, because Ansible would split a time at its space.
+answers=$(python3 -c '
+import json, sys
+names = ("server", "app", "at", "start_fresh", "without_asking")
+print(json.dumps({f"restore_{n}": v for n, v in zip(names, sys.argv[1:], strict=True)}))
+' "$server" "$app" "$at" "$fresh" "$without_asking")
+
+exec uv run --locked --project "$project" \
+    ansible-playbook "$project/playbooks/restore.yml" --limit "$server" --tags restore,apps \
+    --extra-vars "$answers" "${ask[@]}"
