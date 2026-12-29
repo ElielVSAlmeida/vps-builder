@@ -1,9 +1,13 @@
 """The storage at another provider. restic encrypts everything before it leaves (B2)."""
 
-import os
+import json
 import subprocess
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any
+
+from vps_backup.programs import Programs
 
 # By age and not by number, because an attacker could push out good copies with many
 # empty ones (B4). restic counts from the newest copy, so an app that was removed keeps
@@ -14,24 +18,30 @@ KEEP = [
     "--keep-within-weekly=28d",
     "--keep-within-monthly=12m",
 ]
+NOTHING_THERE = 10  # restic's exit code when the storage was never prepared
 
 
 class StorageError(Exception):
     """The storage or the command that makes the copy failed. Says what it said."""
 
 
-class Programs(Protocol):
-    def run(
-        self, command: list[str], environment: dict[str, str]
-    ) -> subprocess.CompletedProcess[str]: ...
+@dataclass(frozen=True)
+class Copy:
+    """One part of an app at one moment."""
 
+    id: str
+    app: str
+    part: str
+    time: datetime
 
-class RealPrograms:
-    def run(
-        self, command: list[str], environment: dict[str, str]
-    ) -> subprocess.CompletedProcess[str]:
-        everything = {**os.environ, **environment}
-        return subprocess.run(command, env=everything, capture_output=True, text=True)
+    @classmethod
+    def parse(cls, snapshot: dict[str, Any]) -> "Copy | None":
+        """None for a snapshot that this program did not make."""
+        tags = dict(tag.split("=", 1) for tag in snapshot.get("tags", []) if "=" in tag)
+        if not {"app", "part"} <= tags.keys():
+            return None
+        time = datetime.fromisoformat(snapshot["time"])
+        return cls(snapshot["id"], tags["app"], tags["part"], time)
 
 
 class Restic:
@@ -49,6 +59,11 @@ class Restic:
     def save_folder(self, app: str, part: str, folder: Path) -> None:
         self._backup(app, part, [str(folder)])
 
+    def copies(self) -> list[Copy]:
+        """Every copy that is still there, in no particular order."""
+        snapshots = json.loads(self._restic(["snapshots", "--json"]))
+        return [copy for copy in map(Copy.parse, snapshots) if copy]
+
     def clean(self) -> None:
         """Hide the copies that are no longer needed. This key cannot delete them (B3)."""
         self._restic(["forget", "--group-by", "tags", *KEEP, "--prune"])
@@ -57,12 +72,30 @@ class Restic:
         """Remove the lock of a run that a restart cut off. Keeps locks that are in use."""
         self._restic(["unlock"])
 
+    def identity(self) -> str | None:
+        """The number restic gave this storage, or None if there is nothing yet."""
+        answer = self._run(["cat", "config"])
+        if answer.returncode == NOTHING_THERE:
+            return None
+        return json.loads(self._checked("cat", answer))["id"]
+
+    def create(self) -> None:
+        self._restic(["init"])
+
     def _backup(self, app: str, part: str, source: list[str]) -> None:
         self._restic(["backup", "--tag", f"app={app},part={part}", *source])
 
+    def _run(self, words: list[str]) -> subprocess.CompletedProcess[str]:
+        # Cleaning up locks the storage for a moment, and then the others wait.
+        patient = ["restic", "--quiet", "--retry-lock=5m"]
+        return self._programs.run([*patient, *words], self._environment)
+
     def _restic(self, words: list[str]) -> str:
-        result = self._programs.run(["restic", "--quiet", *words], self._environment)
-        if result.returncode != 0:
-            said = " / ".join(result.stderr.strip().splitlines()[-3:])
-            raise StorageError(f"restic {words[0]} failed: {said}")
-        return result.stdout
+        return self._checked(words[0], self._run(words))
+
+    @staticmethod
+    def _checked(word: str, answer: subprocess.CompletedProcess[str]) -> str:
+        if answer.returncode != 0:
+            said = " / ".join(answer.stderr.strip().splitlines()[-3:])
+            raise StorageError(f"restic {word} failed: {said}")
+        return answer.stdout
