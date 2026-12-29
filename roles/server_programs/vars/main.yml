@@ -1,7 +1,7 @@
 __server_programs_folder: /usr/local/lib/vps-builder
 
 # Each is a Python package in files/ and a command with dashes, such as vps-backup.
-__server_programs_packages: [vps_backup, vps_deploy, vps_metrics]
+__server_programs_packages: [vps_backup, vps_deploy, vps_metrics, vps_archive]
 __server_programs_files: >-
   {%- set found = [] -%}
   {%- for package in __server_programs_packages -%}
