@@ -13,11 +13,11 @@ The owner gets an email when something is wrong, before a visitor has to tell th
 ## What the operator does
 
 1. Once, for all servers together: makes two free accounts. Only the owner can do this, because it takes their email address and their agreement to the terms. The setup guide has every click.
-   - **At Grafana Cloud,** two tokens:
+   - **At Grafana Cloud,** three tokens:
      - **The server's token** can only send logs and numbers. It cannot read them, or change an alert.
-     - **The computer's token** can change alerts, dashboards and checks. It stays in `my-servers` and never reaches a server, so a hacked server cannot switch off its own alerts.
+     - **The computer's two tokens** can change alerts and dashboards, and the checks from outside, which Grafana keeps in a service of its own. They stay in `my-servers` and never reach a server, so a hacked server cannot switch off its own alerts.
    - **At Healthchecks.io,** one check. It gives a private web address, which Grafana calls to say "still working".
-2. Puts the two tokens, that address and the email address for alerts in `my-servers`, encrypted, and runs `bin/apply`. That sets up all the rest: the collector, alerts, dashboards, checks from outside, and the link between the two services.
+2. Puts the three tokens, that address and the email address for alerts in `my-servers`, encrypted, and runs `bin/apply`. That sets up all the rest: the collector, alerts, dashboards, checks from outside, and the link between the two services.
 3. Reads an email when there is one. Each says what is wrong, on which server and app, and where to look.
 
 ## How it works
@@ -27,12 +27,14 @@ The owner gets an email when something is wrong, before a visitor has to tell th
 | Part | What it does | What it may see |
 |---|---|---|
 | Grafana Alloy, the collector | Sends logs and numbers to Grafana Cloud | The server's log, the containers' log files and one folder with numbers, all read-only |
-| `vps-metrics`, a small program of ours | Every 15 seconds writes one file with numbers about containers, backups, deploys and certificates | Docker, as root. It has no network and takes no input |
-| Caddy | Counts requests, errors and response times per website | Nothing new |
+| `vps-metrics`, a small program of ours | Every 15 seconds writes one file with numbers about containers, backups, deploys and certificates | Docker, as root. It takes no input, and its only network is that of the containers, to ask each app for its health |
+| Caddy | Writes one line per request, with the app and the container that answered. The collector counts requests, errors and response times from those | Nothing new |
+
+The collector sends the numbers once a minute. Grafana's free plan counts anything more often as more numbers, and [once a minute is what it includes](https://grafana.com/docs/grafana-cloud/cost-management-and-billing/understand-your-invoice/metrics-invoice/).
 
 **The collector gets no access to Docker.** Its own way to read containers needs [Docker's group or root](https://grafana.com/docs/alloy/latest/reference/components/prometheus/prometheus.exporter.cadvisor/), and either one is full control of the server (C2). That is why our own program writes the numbers down for it.
 
-**If monitoring breaks, the apps do not notice (M6).** The collector is a service of its own with hard limits of 256 MB of memory and a small share of the processor. If Grafana cannot be reached, it keeps a limited amount on disk and then drops the oldest.
+**If monitoring breaks, the apps do not notice (M6).** The collector is a service of its own with hard limits of 256 MB of memory and a small share of the processor. If Grafana cannot be reached, numbers wait on the disk for two hours. Log lines wait in Docker's own files, which have a limit per container (R1).
 
 ### Logs (M4, M5)
 
@@ -49,21 +51,27 @@ They are files in this repo, and `bin/apply` sends them to Grafana from the oper
 
 | Alert | When |
 |---|---|
-| Site down | The outside check fails for 1 minute, or twice in a row for a website that is checked less often |
+| Site down | The outside check fails for 1 minute |
+| Site down for longer | The same for a website that is checked less often: it fails twice in a row |
 | App not healthy | Its health address does not answer 200 for 2 minutes |
 | Container restarts | 3 times in 10 minutes |
 | App short of memory | Above 90% of its limit for 5 minutes |
 | Failed deploy | A release was refused or taken back |
-| Backup late | The newest complete copy of any part is older than 45 minutes, or the monthly restore test failed |
-| Certificate | Expires within 14 days |
-| Token or key | The registry token or the Cloudflare certificate expires within 14 days |
-| Disk | Above 80% |
-| Memory of the server | Swap in use for 15 minutes in a row |
+| Backup late | The newest complete copy of any part is older than 45 minutes |
+| Never backed up | A part has no copy yet, 45 minutes after it was added |
+| Restore test failed | The monthly restore test could not load a copy |
+| Log lines left out | An app writes more than it may send to Grafana |
+| Certificate expires | Within 14 days |
+| Token or key expires | The registry token or the Cloudflare certificate, within 14 days |
+| Disk almost full | Above 80% |
+| Server short of memory | It moves memory to and from the disk for 15 minutes in a row. Linux also parks a little there on servers with plenty of memory, which is no problem |
 | No data | Nothing from a server for 5 minutes |
+| Numbers missing | The server cannot find out about its containers, backups or releases for 10 minutes, so their alerts would be blind |
 | Strange login | Any login through the provider's console or from an address that is no device in the config |
-| Failed logins | 5 in 10 minutes, or 3 wrong `sudo` passwords in a row |
+| Failed logins | 5 in 10 minutes |
+| Wrong sudo passwords | 3 in 10 minutes |
 
-One problem gives one email, a reminder after 12 hours, and one when it is over. Alerts of the same server and moment come together.
+One problem gives one email, a reminder after 12 hours, and one when it is over. The same problem of several apps on one server comes in one email; different problems come separately, because Grafana always keeps them apart unless its settings for the whole account are replaced. A problem that comes and goes counts as one until it was gone for 10 minutes.
 
 **Who watches the alerts?** A free account could be paused or full without anyone noticing. So one alert is always on, and Grafana reports it to a second free service every few minutes. When that report stops, for whatever reason, the second service sends the email. The owner agreed to the second account on 2026-12-29. The free plan of [Healthchecks.io](https://healthchecks.io/pricing/) covers 20 checks, and one is enough. It does not notice when only Grafana's own emails get lost, for example in the spam folder. The trial at the end of the setup guide covers that.
 
