@@ -29,7 +29,7 @@ PATIENCE = 720
 
 # What each email has to say. The server's name is in every subject.
 TROUBLE = {
-    "Site down": "https://shop.example.com/healthz of shop on web1",
+    "Site down": "https://gone.example.com/ of shop on web1",
     "Site down for longer": "https://nowhere.example.com/ of shop on web1",
     "App not healthy": "shop on web1 does not answer 200",
     "Container restarts": "The container mailer of blog on web1",
@@ -160,11 +160,15 @@ def change_rule(rule: str, change: str) -> None:
     ).check_returncode()
 
 
-def add_slow_check() -> None:
-    """A website that never answers, and is not one of the two important ones."""
+def add_check(job: str, website: str) -> None:
+    """Of a website that never answers. Example: add_check("web1/shop", "https://gone…")
+
+    shop itself was away for a moment after the install, when the server restarted. If that
+    is less than 10 minutes ago, it is still the same problem, and brings no second email.
+    """
     check = {
-        "job": "web1/shop/every-5-minutes",
-        "target": "https://nowhere.example.com/",
+        "job": job,
+        "target": website,
         "frequency": 60_000,
         "settings": {"http": {"validStatusCodes": [200]}},
     }
@@ -201,7 +205,8 @@ def trouble(watched_server: None) -> None:
     bench.as_root(FILL_MEMORY)
     bench.as_root(FILL_DISK)
     bench.as_root("docker pause app-shop-web-1")
-    add_slow_check()
+    add_check("web1/shop", "https://gone.example.com/")
+    add_check("web1/shop/every-5-minutes", "https://nowhere.example.com/")
     # Last, because every as_root() types the right password, and the count starts again.
     bench.ssh(bench.TUNNEL, WRONG_PASSWORDS, "alice", "alice-laptop")
 
