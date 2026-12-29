@@ -1,0 +1,11 @@
+[Unit]
+Description=Stands in for the checks from outside of Grafana Cloud
+After=prometheus.service internet.service
+
+[Service]
+User=watching
+ExecStart=/usr/bin/python3 /etc/internet/fake_checks.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

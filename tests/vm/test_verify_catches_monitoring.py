@@ -1,0 +1,54 @@
+"""H6: bin/verify fails when nobody would hear about trouble. Each test breaks one thing.
+
+Needs the test machines: tests/vm/start
+"""
+
+import bench
+import pytest
+
+pytestmark = pytest.mark.usefixtures("installed_server")
+
+ADMIN = "admin:$(sudo grep -oP '^GF_SECURITY_ADMIN_PASSWORD=\\K.*' /etc/internet/grafana.env)"
+GRAFANA = f'curl -sS --fail-with-body --user "{ADMIN}" http://127.0.0.1:3000/api/v1/provisioning'
+NOTHING = "true"
+
+
+@pytest.mark.parametrize(
+    ("on_the_server", "at_grafana", "check"),
+    [
+        pytest.param(
+            "systemctl stop alloy",
+            NOTHING,
+            "test_M1_the_collector_runs_and_starts_at_boot",
+            id="M1_collector_stopped",
+        ),
+        pytest.param(
+            "chmod 0644 /etc/alloy/token",
+            NOTHING,
+            "test_M2_the_servers_token_can_only_send",
+            id="M2_token_for_everyone",
+        ),
+        pytest.param(
+            NOTHING,
+            f"{GRAFANA}/alert-rules/vps-site-down -X DELETE",
+            "test_M8_alerts_dashboards_and_checks_are_as_in_this_repo",
+            id="M8_missing_alert",
+        ),
+        pytest.param(
+            NOTHING,
+            "sudo systemctl stop grafana",
+            "test_M1_grafana_looks_at_every_alert",
+            id="M1_no_grafana",
+        ),
+    ],
+)
+def test_H6_broken_monitoring_is_reported(
+    on_the_server: str, at_grafana: str, check: str
+) -> None:
+    passed = bench.verify("-k", check)
+    assert passed.returncode == 0, passed.stdout[-3000:]
+    bench.as_root(on_the_server)
+    bench.outside(at_grafana).check_returncode()
+    result = bench.verify("-k", check)
+    assert result.returncode == 1, "verify passed, or could not run"
+    assert f"{check}[ansible://web1]" in result.stdout.split("FAILED")[-1]

@@ -14,8 +14,8 @@ dpkg-deb -x grafana.deb /opt/grafana
 rm grafana.deb
 useradd --system --home-dir /srv/watching --create-home watching
 install -o watching -g watching -d /srv/watching/{numbers,lines,grafana}
-mv prometheus.service loki.service mailpit.service grafana.service /etc/systemd/system/
-systemctl enable --now prometheus loki mailpit grafana
+mv {prometheus,loki,mailpit,grafana,checks}.service /etc/systemd/system/
+systemctl enable --now prometheus loki mailpit grafana checks
 
 ask() {
     curl -sS --fail-with-body --retry 60 --retry-connrefused --retry-delay 1 \

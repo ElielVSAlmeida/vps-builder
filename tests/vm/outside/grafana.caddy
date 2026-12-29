@@ -29,6 +29,14 @@ https://192.0.2.20:7080 {
 # Where bin/apply sends alerts and dashboards. tests/vm/start leads this port here.
 https://localhost:2300 {
 	tls internal
+	# Synthetic Monitoring, which has a token of its own.
+	@checks {
+		path /checks/*
+		header Authorization "Bearer {$CHECKS_TOKEN}"
+	}
+	handle @checks {
+		reverse_proxy 127.0.0.1:8099
+	}
 	@owner header Authorization "Bearer {$GRAFANA_TOKEN}"
 	handle @owner {
 		reverse_proxy 127.0.0.1:3000 {
