@@ -84,6 +84,9 @@ mkdir -p "$folder"
 openssl req -x509 -newkey ed25519 -nodes -days 5 -subj /CN=short -keyout /dev/null \
     -out "$folder/shop.example.com.crt" 2>/dev/null
 cat "$folder/shop.example.com.crt" > /srv/caddy/config/cloudflare.pem"""
+SHORT_ONE_IS_KNOWN = (
+    'vps_expires_seconds{what="shop.example.com"} - time() < 5.1 * 86400'
+)
 # Uses 200 MB, of which 64 fit in memory, and reads them again and again.
 HUNGRY = """systemd-run --unit=hungry --property=MemoryHigh=64M python3 -c '
 import random, time
@@ -170,6 +173,9 @@ def watched_server(follow: Path) -> None:
 @pytest.fixture(scope="module")
 def trouble(watched_server: None) -> None:
     """Everything at once, because each email takes minutes."""
+    # The real ones here only last a week, so their email would be the first to arrive.
+    bench.as_root(SHORT_CERTIFICATES)
+    wait_for(lambda: watched.numbers(SHORT_ONE_IS_KNOWN), "short certificate")
     bench.outside(f"curl -sS -X DELETE {MAILBOX}/messages").check_returncode()
     for rule in IMPATIENT:
         change_rule(rule, DO_NOT_WAIT)
@@ -178,7 +184,7 @@ def trouble(watched_server: None) -> None:
     bench.ssh(bench.TUNNEL, FAILED_SUDO, "alice", "alice-laptop")
     releases.build("unsigned")
     releases.move_tag("unsigned")
-    for script in (CRASH, FORGET_COPIES, SHORT_CERTIFICATES, STRANGE_LOGIN, HUNGRY):
+    for script in (CRASH, FORGET_COPIES, STRANGE_LOGIN, HUNGRY):
         bench.as_root(script)
     bench.as_root(FILL_MEMORY)
     bench.as_root(FILL_DISK)
