@@ -54,3 +54,14 @@ def wait_for[Found](look: Callable[[], Found], what: str, seconds: int = 150) ->
         assert time.monotonic() < deadline, f"no {what} within {seconds}s"
         time.sleep(3)
     return found
+
+
+def wait_for_heartbeat() -> None:
+    """Before a complete verify, which wants one of the last 15 minutes.
+
+    Grafana sends one every 5 minutes. It stands still in a snapshot, so on a server that
+    was just loaded the last one can be hours old.
+    """
+    count = "sudo cat /srv/heartbeats.log | grep -c POST || true"
+    before = int(bench.outside(count).stdout)
+    wait_for(lambda: int(bench.outside(count).stdout) > before, "heartbeat", 420)

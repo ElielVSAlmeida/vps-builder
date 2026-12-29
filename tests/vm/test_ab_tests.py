@@ -13,6 +13,7 @@ import ab_tests
 import bench
 import releases
 import yaml
+from watched import wait_for_heartbeat
 
 BLOG = "https://blog.example.com"
 STAGING = "https://staging.example.com"
@@ -65,6 +66,7 @@ def test_P8_new_visitors_are_split_and_returning_ones_keep_their_version(
 
 
 def check_that_everything_is_well(config: Path) -> None:
+    wait_for_heartbeat()
     passed = bench.verify(config=config)
     assert passed.returncode == 0, passed.stdout[-3000:]
     again = bench.apply("--tags", "apps", config=config)
