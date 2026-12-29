@@ -43,21 +43,6 @@
     - role: backup
       tags: [apps]
       when: docker_is_ready | default(false) and backup_storage is defined
-    # After the apps, so that nothing about monitoring can keep one from starting (M6).
-    - role: metrics
-      tags: [apps]
-      when: docker_is_ready | default(false) and monitoring is defined
-    - role: collector
-      tags: [apps]
-      when: docker_is_ready | default(false) and monitoring is defined
-    # Needs the storage of the backups, and the list of logs that metrics writes.
-    - role: archive
-      tags: [apps]
-      when: docker_is_ready | default(false) and monitoring is defined and backup_storage is defined
-    # Runs on this computer, once for all servers.
-    - role: grafana
-      tags: [apps]
-      when: docker_is_ready | default(false) and monitoring is defined
 
   post_tasks:
     # The role kept them away until here.
@@ -68,6 +53,47 @@
         apply: {tags: [apps]}
       tags: [apps]
       when: docker_is_ready | default(false)
+
+    # Monitoring comes after everything that apps and logins need, because it downloads
+    # programs, and a download can fail (M6).
+    - name: Write down numbers about this server (M1)
+      ansible.builtin.include_role:
+        name: metrics
+        apply: {tags: [apps]}
+      tags: [apps]
+      when: docker_is_ready | default(false) and monitoring is defined
+
+    - name: Send logs and numbers to Grafana Cloud (M1, M4)
+      ansible.builtin.include_role:
+        name: collector
+        apply: {tags: [apps]}
+      tags: [apps]
+      when: docker_is_ready | default(false) and monitoring is defined
+
+    # Only with --tags access, which skips docker.
+    - name: Tell the collector about new devices (M1)
+      ansible.builtin.include_role:
+        name: collector
+        tasks_from: devices
+        apply: {tags: [access]}
+      tags: [access]
+      when: not docker_is_ready | default(false) and monitoring is defined
+
+    # Needs the storage of the backups, and the list of logs that metrics writes.
+    - name: Keep logs and numbers for 13 months (M9)
+      ansible.builtin.include_role:
+        name: archive
+        apply: {tags: [apps]}
+      tags: [apps]
+      when: docker_is_ready | default(false) and monitoring is defined and backup_storage is defined
+
+    # Runs on this computer, once for all servers.
+    - name: Send alerts, dashboards and checks to Grafana Cloud (M8)
+      ansible.builtin.include_role:
+        name: grafana
+        apply: {tags: [apps]}
+      tags: [apps]
+      when: docker_is_ready | default(false) and monitoring is defined
 
     # Not import_role: that puts a second copy of the role's handler after the restart of the
     # tunnel, and Ansible then uses that one.

@@ -39,6 +39,22 @@ def test_A4_no_later_copy_of_a_handler_restarts_after_the_tunnel() -> None:
     assert restarting == set(), "use include_role for these"
 
 
+def test_M6_monitoring_that_fails_to_install_stops_nothing_else() -> None:
+    """Found on 2026-12-29: it needs downloads. When one failed, the tunnel did not get its
+    restart, and deploys stayed away for half an hour, or for good on a new server."""
+    play = yaml.safe_load((PROJECT / "playbooks/site.yml").read_text())[0]
+    included = [
+        task["ansible.builtin.include_role"]["name"]
+        for task in play["post_tasks"]
+        if "ansible.builtin.include_role" in task
+    ]
+    watching = ["metrics", "collector", "archive", "grafana"]
+    first = included.index("metrics")
+    assert included.index("deploys") < first < included.index("unfinished_run")
+    assert set(watching) <= set(included[first:])
+    assert not {entry["role"] for entry in play["roles"]} & set(watching)
+
+
 def test_A4_every_handler_is_repeated_after_an_interrupted_run() -> None:
     settings = yaml.safe_load((ROLES / "unfinished_run/vars/main.yml").read_text())
     repeated = set(settings["__unfinished_run_handlers"])
