@@ -278,7 +278,7 @@ OVHcloud lists Ubuntu 26.04 for its VPS line. Its firewall covers IPv4 only and 
 | 4. Monitoring | Section 8; load test (R5); a trial of every secret replacement (S4) | Each alert has been triggered on purpose and received |
 | 5. Later | Zero downtime, Debian 13 | Planned separately |
 
-Version 1.0 is phases 0 to 4. No real user data goes on a server before phase 3 is done.
+Version 1.0 is phases 0 to 4. No real user data goes on a server before it is finished: deploys, monitoring and the limits on resources (sections 7 to 9) matter as much as backups (decided by the owner on 2026-12-29).
 
 ## 13. Risks
 
