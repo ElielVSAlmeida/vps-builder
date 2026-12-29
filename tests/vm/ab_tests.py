@@ -30,10 +30,13 @@ def versions(share_of_b: int) -> list[Settings]:
 
 
 def staging_copy(release: Settings) -> Settings:
-    """Both versions run the same release, and visitors choose with a link."""
+    """Both versions run the same release, and visitors choose with a link.
+
+    One is called "new", a name that the web server's settings once used themselves.
+    """
     app = sample_apps.smallest_app("staging.example.com")
     app.pop("image")
-    chosen = [{**version, "follow": "staging"} for version in versions(50)]
+    chosen = [{"name": name, "share": 50, "follow": "staging"} for name in ("a", "new")]
     return {
         **app,
         "release": {**release, "app": "blog", "follow": "staging"},

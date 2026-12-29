@@ -18,6 +18,7 @@ BLOG = "https://blog.example.com"
 STAGING = "https://staging.example.com"
 IN_B = ("--cookie", "theme=dark; ab_checkout=b")
 IN_A = ("--cookie", "ab_checkout=a")
+IN_NEW = ("--cookie", "ab_checkout=new")
 
 
 def visits(address: str, count: int, *options: str) -> list[dict[str, Any]]:
@@ -120,22 +121,33 @@ def test_P8_the_winner_goes_to_everyone_without_a_cookie(
 def test_P9_staging_is_private_and_shows_the_version_that_you_choose(
     split_server: Path,
 ) -> None:
-    for page in ("/", "/healthz", "/.ab/b"):
+    for page in ("/", "/healthz", "/.ab/new"):
         assert status(STAGING + page) == "401", page
     wrong = ("--user", "owner:wrong-password")
     assert status(f"{STAGING}/healthz", *wrong) == "401"
 
-    chosen = bench.fetch(f"{STAGING}/.ab/b", "--include", *ab_tests.LOGIN).stdout
+    chosen = bench.fetch(f"{STAGING}/.ab/new", "--include", *ab_tests.LOGIN).stdout
     assert chosen.startswith("HTTP/2 303"), chosen
     cookies = [n for n in chosen.lower().splitlines() if n.startswith("set-cookie")]
-    assert len(cookies) == 1 and "ab_checkout=b;" in cookies[0], cookies
-    for cookie, version in ((IN_A, "a"), (IN_B, "b")):
+    assert len(cookies) == 1 and "ab_checkout=new;" in cookies[0], cookies
+    for cookie, version in ((IN_A, "a"), (IN_NEW, "new")):
         for visit in visits(STAGING, 5, *cookie, *ab_tests.LOGIN):
             assert visit["version"] == version
             assert visit["login"] is None, "the app was given the password"
     files = bench.as_root("find /srv/apps/blog-staging -name '*login*'")
     assert files == "", "the app was given the hash"
     assert status(f"{BLOG}/.ab/b") == "200", "the real app answers this address itself"
+    check_that_removing_it_shows_no_hash(split_server)
+
+
+def check_that_removing_it_shows_no_hash(config: Path) -> None:
+    """It is then only in the old settings of the web server, which a diff shows too."""
+    (config / ab_tests.STAGING).rename(config / "staging.away")
+    preview = bench.apply("--tags", "apps", "--check", "--diff", config=config)
+    (config / "staging.away").rename(config / ab_tests.STAGING)
+    assert preview.returncode == 0, preview.stdout[-3000:]
+    assert "Describe the websites" in preview.stdout
+    assert "$2a$" not in preview.stdout, "the preview prints the hash of a password"
 
 
 def test_P9_what_was_tried_on_staging_goes_live_without_a_new_build(

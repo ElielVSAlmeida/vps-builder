@@ -56,6 +56,11 @@
 	# that long, instead of seeing an error (P4).
 	lb_try_duration 15s
 	lb_try_interval 100ms
+	# Only while nothing answers at all. Otherwise a page that crashes the app is asked
+	# for ten times a second, and one visit keeps the app down.
+	lb_retry_match {
+		method NONE
+	}
 	transport http {
 		response_header_timeout {args[0]}
 	}
@@ -118,11 +123,12 @@ https:// {
 {% endfor %}
 		default {{ app.versions[0].name }}
 	}
-	@{{ cookie }}_new {
+	# Not a name like those of the versions below, because one of them may be called "new".
+	@undecided {
 		not header_regexp Cookie (^|;\s*){{ cookie }}=({{ names }})(;|$)
 		not path /.ab/*
 	}
-	header @{{ cookie }}_new +Set-Cookie "{{ cookie }}={ab_version}; {{ keep }}"
+	header @undecided +Set-Cookie "{{ cookie }}={ab_version}; {{ keep }}"
 {% if app.login %}
 {% for version in app.versions %}
 	handle /.ab/{{ version.name }} {
