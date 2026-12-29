@@ -1,6 +1,6 @@
 # Design: Deploys (phase 3, second half)
 
-Status: **approved on 2026-12-29, with A/B tests and staging to be added.** That addition is written below and waits for a last look by the owner · to be built after [backups](2026-12-28-backups-design.md) · the risky parts are tried, see "Tried on the test server"
+Status: **approved on 2026-12-29,** including A/B tests and staging · to be built after [backups](2026-12-28-backups-design.md) · the risky parts are tried, see "Tried on the test server"
 
 Covers P1 to P9, C5, C6, S5 and S6 of [the PRD](../../PRD.md), and follows its decisions D9 (the server fetches the release itself), D11 (the shared workflow lives in a small public repo) and D12 (a second GitHub account that can only read images).
 
