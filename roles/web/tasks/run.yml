@@ -43,6 +43,17 @@
     mode: "0600"
   register: __web_description
 
+# On its own, because a lookup or download that fails once often works a moment later.
+- name: Download its image
+  community.docker.docker_compose_v2_pull:
+    project_src: /srv/caddy
+    policy: missing
+  register: __web_download
+  until: __web_download is succeeded
+  retries: 3
+  delay: 5
+  when: not (ansible_check_mode and __web_description is changed)
+
 - name: Start it
   community.docker.docker_compose_v2:
     project_src: /srv/caddy
