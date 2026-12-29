@@ -36,3 +36,10 @@
       ansible.builtin.file:
         path: "{{ __collector_package }}"
         state: absent
+
+# The package writes the same shell in another way. The hardening, which comes earlier, would
+# correct that in the next run, and a second run has to change nothing (H1).
+- name: Give its account the shell of the other system accounts
+  ansible.builtin.user:
+    name: alloy
+    shell: /usr/sbin/nologin
