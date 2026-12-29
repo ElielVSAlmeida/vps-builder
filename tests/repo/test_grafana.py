@@ -174,5 +174,5 @@ def test_M1_the_parts_of_the_guide_that_alerts_name_exist() -> None:
     guide = (PROJECT / "docs/setup.md").read_text()
     says = " ".join(alert.says for alert in every_alert())
     named = re.findall(r'follow "([^"]+)" in docs/setup\.md', says)
-    assert len(named) == 2, "NOT TESTED"
+    assert len(named) >= 2, "NOT TESTED"
     assert [part for part in named if f"\n### {part}\n" not in guide] == []

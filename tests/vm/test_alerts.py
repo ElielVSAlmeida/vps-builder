@@ -41,7 +41,8 @@ TROUBLE = {
     "Log lines left out": "blog on web1 wrote more than",
     "Strange login": "Someone logged in to web1",
     "Failed logins": "logins to web1 failed within 10 minutes",
-    "Wrong sudo passwords": "Someone on web1 typed a wrong sudo password 3 times",
+    "Wrong passwords in a row": "typed 3 wrong passwords in a row as alice",
+    "Failed sudo": "sudo on web1 ended with a wrong password",
     "Disk almost full": "on web1 is 8",
     "Server short of memory": "web1 has been using its disk as memory",
     "Certificate expires": "The certificate of shop.example.com on web1 expires in 5 days",
@@ -100,7 +101,8 @@ STRANGE_LOGIN = """systemd-cat --identifier=sshd-session \
 FAILED_LOGINS = f"""for _ in 1 2 3 4 5 6; do
     ssh -o BatchMode=yes -o StrictHostKeyChecking=no stranger@{bench.TUNNEL} true; sleep 7
 done; true"""
-# At one prompt, which the server's log counts in another way than three prompts.
+# Each at a new prompt. sudo writes one line in the log for each prompt, not each password.
+FAILED_SUDO = "for _ in 1 2 3; do echo wrong | sudo -S -k true; done; true"
 WRONG_PASSWORDS = r"printf 'wrong\nwrong\nwrong\n' | sudo -S -k true; true"
 DO_NOT_WAIT = "rule['for'] = '0s'"
 # Looks back 3 minutes instead of 30.
@@ -173,7 +175,7 @@ def trouble(watched_server: None) -> None:
         change_rule(rule, DO_NOT_WAIT)
     say("noise", times=20_000)
     bench.outside(FAILED_LOGINS)
-    bench.ssh(bench.TUNNEL, WRONG_PASSWORDS, "alice", "alice-laptop")
+    bench.ssh(bench.TUNNEL, FAILED_SUDO, "alice", "alice-laptop")
     releases.build("unsigned")
     releases.move_tag("unsigned")
     for script in (CRASH, FORGET_COPIES, SHORT_CERTIFICATES, STRANGE_LOGIN, HUNGRY):
@@ -182,6 +184,8 @@ def trouble(watched_server: None) -> None:
     bench.as_root(FILL_DISK)
     bench.as_root("docker pause app-shop-web-1")
     add_slow_check()
+    # Last, because every as_root() types the right password, and the count starts again.
+    bench.ssh(bench.TUNNEL, WRONG_PASSWORDS, "alice", "alice-laptop")
 
 
 def test_M1_every_alert_is_tried_here() -> None:

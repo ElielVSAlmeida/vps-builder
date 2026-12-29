@@ -2,7 +2,8 @@
 
 import json
 import os
-from datetime import UTC, datetime
+import struct
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ from vps_metrics.containers import container_numbers, log_files
 from vps_metrics.docker import Docker, DockerError
 from vps_metrics.files import write
 from vps_metrics.health import Website, health_numbers
+from vps_metrics.logins import wrong_passwords
 from vps_metrics.numbers import Number, as_text
 from vps_metrics.server import Server, write_round
 from vps_metrics.settings import Settings
@@ -272,6 +274,33 @@ def test_W1_newest_certificate_of_a_website_counts(tmp_path: Path) -> None:
     assert not found["new.example.com"].exists()
 
 
+def wrong_password(minutes_ago: float, status: int = 1) -> bytes:
+    """One record of pam_faillock. A status of 1 means that it counts."""
+    when = int((NOW - timedelta(minutes=minutes_ago)).timestamp())
+    return struct.pack("=52sHHQ", b"/dev/pts/0", 0, status, when)
+
+
+def test_M1_wrong_passwords_in_a_row_are_counted(tmp_path: Path) -> None:
+    at_a_terminal = 1 | 4
+    records = [wrong_password(1), wrong_password(2, at_a_terminal), wrong_password(9)]
+    ignored = [wrong_password(1, status=0), wrong_password(11)]
+    (tmp_path / "alice").write_bytes(b"".join(records + ignored))
+    (tmp_path / "bob").write_bytes(b"")  # empty after a right one
+    numbers = wrong_passwords(tmp_path, NOW)
+    assert value(numbers, "vps_wrong_passwords", user="alice") == 3
+    assert value(numbers, "vps_wrong_passwords", user="bob") == 0
+
+
+def test_M1_nobody_typed_a_password_since_the_server_started(tmp_path: Path) -> None:
+    assert wrong_passwords(tmp_path / "missing", NOW) == []
+
+
+def test_M1_wrong_passwords_in_an_unknown_form_are_no_zero(tmp_path: Path) -> None:
+    (tmp_path / "alice").write_bytes(wrong_password(1)[:-1])
+    with pytest.raises(ValueError, match="alice.*63 bytes.*64"):
+        wrong_passwords(tmp_path, NOW)
+
+
 def test_M1_one_round_writes_both_files(tmp_path: Path) -> None:
     write_cgroup(tmp_path / "cgroups", "app-blog-web-id")
     server = Server(
@@ -280,11 +309,15 @@ def test_M1_one_round_writes_both_files(tmp_path: Path) -> None:
         web=FakeWeb(200),
         certificates=books.Certificates(lambda _: NOW),
         cgroups=tmp_path / "cgroups",
+        lockout=tmp_path / "lockout",
     )
+    (tmp_path / "lockout").mkdir()
+    (tmp_path / "lockout" / "alice").write_bytes(b"")
     folder = tmp_path / "run"
     folder.mkdir()
     write_round(server.collector(), server, folder, NOW)
     text = (folder / "server.prom").read_text()
+    assert 'vps_wrong_passwords{user="alice"} 0\n' in text
     assert 'vps_app_healthy{app="blog",container="web"} 1\n' in text
     assert 'vps_container_running{app="blog",container="web"} 1\n' in text
     [target] = json.loads((folder / "containers.json").read_text())

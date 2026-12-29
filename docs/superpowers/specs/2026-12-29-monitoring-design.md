@@ -68,10 +68,11 @@ They are files in this repo, and `bin/apply` sends them to Grafana from the oper
 | Server short of memory | It moves memory to and from the disk for 15 minutes in a row. Linux also parks a little there on servers with plenty of memory, which is no problem |
 | No data | Nothing from a server for 5 minutes |
 | Numbers missing | The server cannot find out about its containers, backups or releases for 10 minutes, so their alerts would be blind |
-| Logs missing | No log line of a server arrived for 30 minutes, for example because this month's logs are used up. The three alerts below would be blind |
+| Logs missing | No log line of a server arrived for 30 minutes, for example because this month's logs are used up. Three of the four alerts below would be blind |
 | Strange login | Any login through the provider's console or from an address that is no device in the config |
 | Failed logins | 5 in 10 minutes |
-| Wrong sudo passwords | 3 in 10 minutes |
+| Wrong passwords in a row | 3 for `sudo` or in the provider's console, as the server's lockout counts them |
+| Failed sudo | 3 prompts in 10 minutes, from the log, which a taken-over account cannot change |
 
 One problem gives one email, a reminder after 12 hours, and one when it is over. The same problem of several apps on one server comes in one email; different problems come separately, because Grafana always keeps them apart unless its settings for the whole account are replaced. A problem that comes and goes counts as one until it was gone for 10 minutes.
 

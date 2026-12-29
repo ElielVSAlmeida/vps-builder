@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from vps_archive.collecting import COLLECTED
@@ -13,7 +13,7 @@ from vps_deploy import settings as deploy_settings
 from vps_deploy import state as deploy_state
 from vps_deploy.web import Web
 
-from vps_metrics import books
+from vps_metrics import books, logins
 from vps_metrics.collecting import Collector, Source
 from vps_metrics.containers import CGROUPS, container_numbers, log_files
 from vps_metrics.docker import Container, Docker
@@ -35,6 +35,7 @@ class Server:
     web: Web
     certificates: books.Certificates
     cgroups: Path = CGROUPS
+    lockout: Path = logins.LOCKOUT
     containers: list[Container] | None = field(default=None, init=False)
 
     def collector(self) -> Collector:
@@ -45,8 +46,12 @@ class Server:
                 Source("archive", lambda: books.archive_numbers(ARCHIVE_STEPS)),
                 Source("deploys", self._deploys),
                 Source("dates", self._dates),
+                Source("logins", self._logins),
             ]
         )
+
+    def _logins(self) -> list[Number]:
+        return logins.wrong_passwords(self.lockout, datetime.now(UTC))
 
     def _docker(self) -> list[Number]:
         self.containers = None

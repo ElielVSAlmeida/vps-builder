@@ -20,19 +20,27 @@
     {{ printf "%.0f" $values.value.Value }} logins to {{ $labels.server }} failed within 10 minutes.
     Only the devices in my-servers can even try, so look at those first.
 
-- name: Wrong sudo passwords
-  source: logs
-  # Whoever tries again at the same prompt is counted in one more line: "2 more
-  # authentication failures".
-  query: >-
-    sum by (server) (sum_over_time({unit="session"}
-    |~ "pam_unix\\(sudo:auth\\): ([0-9]+ more )?authentication failure"
-    | regexp "sudo:auth\\): (?P<more>[0-9]+) more"
-    | label_format wrong="{{ if .more }}{{ .more }}{{ else }}1{{ end }}"
-    | unwrap wrong [10m]))
+- name: Wrong passwords in a row
+  source: metrics
+  # From the server's lockout, which starts again after a right one. The log cannot tell:
+  # sudo writes one line there for up to three wrong ones.
+  query: max by (server, user) (vps_wrong_passwords)
   above: 2
   for: 0s
   says: >-
-    Someone on {{ $labels.server }} typed a wrong sudo password
+    Someone on {{ $labels.server }} typed {{ printf "%.0f" $values.value.Value }} wrong passwords in
+    a row as {{ $labels.user }}, for sudo or in the provider's console. If it was not you, follow
+    "After an attack" in docs/setup.md.
+
+- name: Failed sudo
+  source: logs
+  # Whoever took over an account can empty its lockout, but not take lines out of the log.
+  query: >-
+    sum by (server) (count_over_time({unit="session"}
+    |= "pam_unix(sudo:auth): authentication failure" [10m]))
+  above: 2
+  for: 0s
+  says: >-
+    sudo on {{ $labels.server }} ended with a wrong password
     {{ printf "%.0f" $values.value.Value }} times within 10 minutes. If it was not you, follow
     "After an attack" in docs/setup.md.
