@@ -4,14 +4,18 @@ import gzip
 import json
 import os
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+import vps_archive.__main__ as archive_command
 from fake_programs import FakePrograms
 from vps_archive.keeping import ArchiveMissing, Keeping
 from vps_archive.spool import Spool
+from vps_backup import locks
 from vps_backup.programs import RealPrograms
 from vps_backup.storage import Restic
 
@@ -64,7 +68,7 @@ def test_M9_a_day_leaves_the_server_only_when_a_later_day_has_all_of_it(
             ),
         ]
     )
-    Keeping(Restic({}, programs), "new", tmp_path).upload(spool, NOW)
+    Keeping(Restic({}, programs), "new", tmp_path).upload(spool, NOW, collected=NOW)
     assert kept(tmp_path) == ["2026-12-28", "2026-12-29"]
     saved, listed = programs.commands
     assert saved[-3:] == ["--tag", "archive,server=new", str(tmp_path)]
@@ -78,16 +82,52 @@ def test_M9_after_a_long_break_nothing_is_removed_too_early(tmp_path: Path) -> N
     earlier = snapshot("a", "2026-12-20T08:10:00Z")
     now = snapshot("b", "2026-12-29T12:10:00Z")
     programs = FakePrograms([(0, "", ""), answer([earlier, now])])
-    Keeping(Restic({}, programs), "new", tmp_path).upload(spool, NOW)
+    Keeping(Restic({}, programs), "new", tmp_path).upload(spool, NOW, collected=NOW)
     assert kept(tmp_path) == ["2026-12-20"]
+
+
+@pytest.mark.parametrize(("until", "is_kept"), [(20, True), (21, False)])
+def test_M9_a_day_stays_until_all_of_it_was_collected(
+    tmp_path: Path, until: int, is_kept: bool
+) -> None:
+    """Found on 2026-12-29: its other lines then began a second file, and bin/archive only
+    gives back the larger one of the two."""
+    spool = spool_with(tmp_path, ("2026-12-20", datetime(2026, 12, 20, 9, tzinfo=UTC)))
+    uploads = [snapshot("a", "2026-12-28T23:10:00Z")]
+    programs = FakePrograms([(0, "", ""), answer(uploads)])
+    collected = datetime(2026, 12, until, 12, tzinfo=UTC)
+    Keeping(Restic({}, programs), "new", tmp_path).upload(spool, NOW, collected)
+    assert kept(tmp_path) == ["2026-12-20"] * is_kept
 
 
 def test_M9_nothing_is_removed_when_the_upload_failed(tmp_path: Path) -> None:
     spool = spool_with(tmp_path, ("2026-12-01", datetime(2026, 12, 1, tzinfo=UTC)))
     programs = FakePrograms([(1, "", "Fatal: no connection")])
     with pytest.raises(Exception, match="no connection"):
-        Keeping(Restic({}, programs), "new", tmp_path).upload(spool, NOW)
+        Keeping(Restic({}, programs), "new", tmp_path).upload(spool, NOW, NOW)
     assert kept(tmp_path) == ["2026-12-01"]
+
+
+def test_M9_a_long_upload_does_not_keep_backups_waiting(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Found on 2026-12-29: after days without the storage, there can be 3 GB to bring."""
+    taken: list[Path] = []
+
+    @contextmanager
+    def only_look(file: Path) -> Iterator[None]:
+        taken.append(file)
+        yield
+
+    programs = FakePrograms([(0, "", ""), answer([])])
+    ours = Keeping(Restic({}, programs), "new", tmp_path)
+    monkeypatch.setattr(locks, "only_one_at_a_time", only_look)
+    monkeypatch.setattr(archive_command, "keeping", lambda: ours)
+    monkeypatch.setattr(archive_command, "UPLOADED", tmp_path / "uploaded")
+    monkeypatch.setattr(archive_command, "COLLECTED", tmp_path / "collected")
+    assert archive_command.main(["upload"]) == 0
+    assert (tmp_path / "uploaded").exists()
+    assert taken and locks.WRITING not in taken
 
 
 def test_M10_the_most_complete_copy_of_each_server_is_read(tmp_path: Path) -> None:

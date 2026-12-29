@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from vps_archive.collecting import COLLECTED
 from vps_archive.keeping import UPLOADED
 from vps_backup import settings as backup_settings
 from vps_backup import state as backup_state
@@ -20,6 +21,9 @@ from vps_metrics.files import write
 from vps_metrics.health import health_numbers
 from vps_metrics.numbers import Number, as_text
 from vps_metrics.settings import Settings
+
+# The names of the units end with these, and the alert says so.
+ARCHIVE_STEPS = {"collect": COLLECTED, "upload": UPLOADED}
 
 
 @dataclass
@@ -38,7 +42,7 @@ class Server:
             [
                 Source("docker", self._docker),
                 Source("backups", self._backups),
-                Source("archive", lambda: books.archive_numbers(UPLOADED)),
+                Source("archive", lambda: books.archive_numbers(ARCHIVE_STEPS)),
                 Source("deploys", self._deploys),
                 Source("dates", self._dates),
             ]

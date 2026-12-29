@@ -35,7 +35,7 @@ class Upload:
 
 
 class Keeping:
-    """Example: Keeping(storage, "4c4c4544", FOLDER).upload(Spool(), datetime.now(UTC))
+    """Example: Keeping(storage, "4c4c4544", FOLDER).upload(Spool(), now, collected)
 
     The server is the number that systemd gave it. A new server that replaces a lost one
     has another, so that both keep their part of that day.
@@ -46,17 +46,18 @@ class Keeping:
         self._tag = f"{ARCHIVE},server={server}"
         self._folder = folder
 
-    def upload(self, spool: Spool, now: datetime) -> None:
+    def upload(self, spool: Spool, now: datetime, collected: datetime) -> None:
         """Save all days that are here, and remove those that will not be needed again.
 
         Cleaning up keeps the last archive of each day. That of today is not made yet, so
-        only one from an earlier day proves that a file is safe.
+        only one from an earlier day proves that a file is safe. A day of which something
+        is not collected yet stays too: see _most_complete.
         """
         self._storage.ask(["backup", "--tag", self._tag, str(self._folder)])
         today = now.astimezone().date()
         final = [up.time for up in self.uploads(self._tag) if up.time.date() < today]
         if final:
-            spool.tidy(max(final))
+            spool.tidy(max(final), collected)
 
     def uploads(self, tag: str = ARCHIVE) -> list[Upload]:
         """Of every server that ever used this storage, or of those with this tag."""
@@ -76,7 +77,8 @@ class Keeping:
             self._storage.dump(upload.id, str(path), self.pack_into(file))
 
     def _most_complete(self, uploads: list[Upload], path: Path) -> list[Upload]:
-        """One for each server, the earliest first. A file only ever grows."""
+        """One for each server, the earliest first. A file only ever grows, because it stays
+        on the server until its day was collected to the end."""
         search = ["find", "--json", "--tag", ARCHIVE, str(path)]
         found = json.loads(self._storage.ask(search))
         sizes = {entry["snapshot"]: entry["matches"][0]["size"] for entry in found}

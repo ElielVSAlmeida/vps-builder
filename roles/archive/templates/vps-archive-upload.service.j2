@@ -7,7 +7,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/vps-archive upload
-# It waits for a copy of the apps that is under way, which may take 15 minutes.
+# After days without the storage, there can be 3 GB to bring. The next one goes on from there.
 TimeoutStartSec=30min
 # The apps come first.
 Nice=15

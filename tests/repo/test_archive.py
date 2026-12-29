@@ -91,6 +91,23 @@ def test_M9_after_a_long_break_all_that_docker_still_has_is_read(
     assert texts(log, position)[0] == ["seven", "eight", "nine"]
 
 
+def test_M9_files_that_begin_with_the_same_long_text_are_all_read(
+    tmp_path: Path,
+) -> None:
+    """Found on 2026-12-29: Docker writes the time after the text, so only that differs."""
+    same = "the same warning again and again " * 20
+    log = tmp_path / "abc-json.log"
+    log.write_text(docker_line(5, same) + docker_line(6, "new"))
+    (tmp_path / "abc-json.log.1").write_text(docker_line(3, same))
+    (tmp_path / "abc-json.log.2").write_text(docker_line(1, same))
+    found, position = texts(log, {})
+    assert len(found) == 4
+
+    log.rename(tmp_path / "abc-json.log.1")
+    log.write_text(docker_line(8, same) + docker_line(9, "newest"))
+    assert texts(log, position)[0] == [same, "newest"]
+
+
 def test_M9_a_log_that_disappears_is_no_problem(tmp_path: Path) -> None:
     """A deploy removes the container of the version before, with its log."""
     assert texts(tmp_path / "gone-json.log", {"first_line": "x", "offset": 3})[0] == []
@@ -129,6 +146,19 @@ def test_M9_after_a_long_break_the_servers_log_is_read_in_steps(
     first, second = programs.commands
     assert "--since=-1h" in first
     assert "--after-cursor=c2" in second
+
+
+@pytest.mark.parametrize(("steps", "is_behind"), [(1, True), (2, False)])
+def test_M9_it_is_known_when_the_servers_log_was_not_read_to_its_end(
+    monkeypatch: pytest.MonkeyPatch, steps: int, is_behind: bool
+) -> None:
+    monkeypatch.setattr("vps_archive.journal.LINES", 2)
+    monkeypatch.setattr("vps_archive.journal.STEPS", steps)
+    line = journal_line(MESSAGE="x")
+    programs = FakePrograms([(0, f"{line}\n{line}\n", ""), (0, f"{line}\n", "")])
+    journal = Journal(programs)
+    list(journal.read())
+    assert journal.is_behind == is_behind
 
 
 def test_M9_numbers_are_read_from_prometheus_text() -> None:
@@ -200,6 +230,23 @@ def test_M9_a_source_that_fails_neither_stops_nor_repeats_the_others(
         (problem,) = run.collect(now)
         assert problem.startswith("shop/web: IsADirectoryError")
     assert [line["text"] for line in saved(tmp_path) if "text" in line] == ["one"]
+
+
+def test_M9_the_server_knows_until_when_everything_was_collected(
+    tmp_path: Path,
+) -> None:
+    """Found on 2026-12-29: only uploads were watched, which go on without anything new."""
+    log = tmp_path / "abc-json.log"
+    log.write_text(docker_line(1, "one"))
+    good, later = (datetime(2026, 12, 29, hour, tzinfo=UTC) for hour in (12, 13))
+    assert archive(tmp_path, log).collect(good) == []
+    collected = tmp_path / "collected"
+    assert collected.stat().st_mtime == good.timestamp()
+
+    run = archive(tmp_path, log)
+    (tmp_path / "containers.json").unlink()
+    assert len(run.collect(later)) == 1
+    assert collected.stat().st_mtime == good.timestamp()
 
 
 def test_M9_one_noisy_app_cannot_fill_the_disk(tmp_path: Path) -> None:

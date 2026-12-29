@@ -9,6 +9,8 @@ from pathlib import Path
 WRITING = Path("/run/vps-backup.lock")
 # A rehearsal takes long, and the copies every 20 minutes must not wait for it.
 REHEARSING = Path("/run/vps-backup-rehearsal.lock")
+# For vps-archive. After days without the storage, its upload can take half an hour.
+ARCHIVING = Path("/run/vps-archive.lock")
 
 
 @contextmanager

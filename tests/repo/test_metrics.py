@@ -171,12 +171,15 @@ def test_B5_failed_rehearsal_is_known(tmp_path: Path) -> None:
 
 
 def test_M9_age_of_the_long_term_copy_is_known(tmp_path: Path) -> None:
-    uploaded = tmp_path / "uploaded"
-    assert books.archive_numbers(uploaded) == []  # without a storage
-    uploaded.touch()
-    os.utime(uploaded, (NOW.timestamp(), NOW.timestamp()))
-    numbers = books.archive_numbers(uploaded)
-    assert value(numbers, "vps_archive_last_upload_seconds") == NOW.timestamp()
+    steps = {"collect": tmp_path / "collected", "upload": tmp_path / "uploaded"}
+    assert books.archive_numbers(steps) == []  # without a storage
+    for later, file in enumerate(steps.values()):
+        file.touch()
+        os.utime(file, (NOW.timestamp() + later, NOW.timestamp() + later))
+    numbers = books.archive_numbers(steps)
+    known = "vps_archive_last_success_seconds"
+    assert value(numbers, known, step="collect") == NOW.timestamp()
+    assert value(numbers, known, step="upload") == NOW.timestamp() + 1
 
 
 def follower() -> Follower:

@@ -9,15 +9,16 @@
     - /var/lib/vps-archive
     - /var/lib/vps-archive/days
 
-# vps_metrics reads when it changed, for the alert about late uploads.
-- name: Count from now until the first upload
+# vps_metrics reads when they changed, for the alert about a late copy.
+- name: Count from now until the first time that each step works
   ansible.builtin.copy:
     content: ""
-    dest: /var/lib/vps-archive/uploaded
+    dest: /var/lib/vps-archive/{{ item }}
     force: false
     owner: root
     group: root
     mode: "0600"
+  loop: [collected, uploaded]
   register: __archive_new
 
 - name: Install its units

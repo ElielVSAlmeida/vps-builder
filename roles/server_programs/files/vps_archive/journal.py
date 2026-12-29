@@ -35,13 +35,15 @@ class Journal:
     def __init__(self, programs: Programs) -> None:
         self._programs = programs
         self.position: dict[str, str] = {}
+        self.is_behind = False
 
     def read(self) -> Iterator[Entry]:
         """What came after the position, or in the last hour. Moves the position along.
 
         After a long break that is too much for the memory, so it takes several steps, and
-        leaves the rest for the next time.
+        leaves the rest for the next time. Until then, it is behind.
         """
+        self.is_behind = True
         for _ in range(STEPS):
             lines = self._next_lines()
             for line in lines:
@@ -49,6 +51,7 @@ class Journal:
                 yield self._entry(said)
                 self.position = {"cursor": said["__CURSOR"]}
             if len(lines) < LINES:
+                self.is_behind = False
                 return
 
     def _next_lines(self) -> list[str]:

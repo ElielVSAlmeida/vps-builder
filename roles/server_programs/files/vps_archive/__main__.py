@@ -14,7 +14,7 @@ from vps_backup.settings import Settings
 from vps_backup.storage import Restic
 from vps_deploy.web import RealWeb
 
-from vps_archive.collecting import CONTAINERS, POSITION, Archive
+from vps_archive.collecting import COLLECTED, CONTAINERS, POSITION, Archive
 from vps_archive.journal import Journal
 from vps_archive.keeping import UPLOADED, Keeping
 from vps_archive.numbers import Numbers
@@ -43,11 +43,19 @@ def run_collect(_: argparse.Namespace) -> int:
 
 
 def run_upload(_: argparse.Namespace) -> int:
-    with locks.only_one_at_a_time(locks.WRITING):
-        keeping().upload(Spool(), datetime.now(UTC))
+    """Not with the lock of the backups, which would wait for it. restic can do both at the
+    same time."""
+    with locks.only_one_at_a_time(locks.ARCHIVING):
+        keeping().upload(Spool(), datetime.now(UTC), last_collected())
         UPLOADED.touch()
     report("uploaded")
     return 0
+
+
+def last_collected() -> datetime:
+    """Long ago if it never worked, so that nothing is removed."""
+    when = COLLECTED.stat().st_mtime if COLLECTED.exists() else 0
+    return datetime.fromtimestamp(when, UTC)
 
 
 def run_list(_: argparse.Namespace) -> int:

@@ -1,6 +1,7 @@
 """One round: everything that is new goes to the files of the days."""
 
 import json
+import os
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -15,6 +16,8 @@ from vps_archive.spool import Spool
 
 CONTAINERS = Path("/run/vps-metrics/containers.json")
 POSITION = Path("/var/lib/vps-archive/position.json")
+# Its time is that of the last round in which nothing failed. The upload and an alert use it.
+COLLECTED = POSITION.with_name("collected")
 EXPECTED = (OSError, ValueError, KeyError, BackupError)
 
 
@@ -54,8 +57,17 @@ class Archive:
         self._spool.close()
         self._remember({**reached, "sizes": self._recent_sizes(now)})
         for day in self._spool.make_room():
-            self._problems.append(f"{day}: given up, because uploads fail for too long")
+            reason = "given up, because collecting or uploading fails for too long"
+            self._problems.append(f"{day}: {reason}")
+        if not self._problems and not self._journal.is_behind:
+            self._note_success(now)
         return self._problems
+
+    def _note_success(self, now: datetime) -> None:
+        """Everything from before this moment is in the files of the days."""
+        collected = self._position.with_name(COLLECTED.name)
+        collected.touch()
+        os.utime(collected, (now.timestamp(), now.timestamp()))
 
     def _try(self, name: str, save: Callable[[], None]) -> None:
         try:

@@ -4,6 +4,7 @@ Docker renames a full file from x.log to x.log.1 and so on, and starts a new one
 recognised by their first line, because Linux gives the number of a deleted file to a new one.
 """
 
+import hashlib
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -20,7 +21,7 @@ type Position = dict[str, Any]
 @dataclass(frozen=True)
 class OpenLog:
     file: BinaryIO
-    first_line: str
+    first_line: str  # a checksum of all of it: the time, at its end, makes it unique
 
     @classmethod
     def open(cls, path: Path) -> "OpenLog | None":
@@ -31,7 +32,7 @@ class OpenLog:
         if not first.endswith(b"\n"):
             file.close()
             return None
-        return cls(file, first[:200].decode(errors="replace"))
+        return cls(file, hashlib.sha256(first).hexdigest())
 
 
 class LogFolder:

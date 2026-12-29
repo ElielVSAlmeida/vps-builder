@@ -1,7 +1,7 @@
 """The last days, one file for each, until they are safe in the storage."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -59,10 +59,12 @@ class Spool:
             file.close()
         self._files = {}
 
-    def tidy(self, uploaded: datetime) -> None:
-        """Remove the days that did not change any more after this upload began."""
+    def tidy(self, uploaded: datetime, collected: datetime) -> None:
+        """Remove the days that did not change any more after this upload began, and to
+        which nothing can be added, because everything until then was collected."""
         for file in self._days():
-            if file.stat().st_mtime < uploaded.timestamp():
+            is_uploaded = file.stat().st_mtime < uploaded.timestamp()
+            if is_uploaded and end_of(file.stem) < collected:
                 file.unlink()
 
     def make_room(self, most: int = MOST_WAITING) -> list[str]:
@@ -77,6 +79,11 @@ class Spool:
 
     def _days(self) -> list[Path]:
         return sorted(self._folder.glob("*.jsonl"))
+
+
+def end_of(day: str) -> datetime:
+    """In the server's time zone. Example: end_of("2026-12-29")"""
+    return (datetime.fromisoformat(day) + timedelta(days=1)).astimezone()
 
 
 def ends_with_a_line(file: Path) -> bool:
