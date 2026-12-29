@@ -43,7 +43,7 @@ The collector sends the numbers once a minute. Grafana's free plan counts anythi
 - Caddy's log leaves out everything after the `?` in an address, cookies and logins, because secrets end up there.
 - **Visitor addresses stay complete in the server's log and in Grafana,** for 14 days, so that an attacker or one visitor's problem can be traced. The owner decided this on 2026-12-29. In the 13-month copy they are shortened, as M9 says, in the web server's log and also in the middle of what an app writes. The server's own log keeps them complete in both: its addresses belong to people who log in, or try to, and those are what an investigation needs.
 - **Full addresses are personal data at another company.** The setup guide says to choose a region for Grafana that fits where the visitors live, and to name Grafana in the privacy policy.
-- Each app may send a limited amount, so one that writes the same error a thousand times a second cannot use up the 50 GB a month for all. An alert says when lines were dropped.
+- Each app may send a limited amount, so one that writes the same error a thousand times a second cannot use up the 50 GB a month for all. Each part of the server's own log has the same limit for itself, so noise never hides a login. An alert says when lines were dropped.
 
 ### Alerts
 

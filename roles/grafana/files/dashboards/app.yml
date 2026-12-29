@@ -20,11 +20,11 @@ rows:
       shows: lines
       query: 60 * sum by (server, container) (rate(web_requests_total{server=~"$server", app=~"$app"}[5m]))
       name: "{{ container }} on {{ server }}"
-    - title: Visits per minute that ended with an error of the app or server
+    - title: Visits per minute that ended with an error, or that the visitor gave up on
       shows: lines
       query: >-
         60 * sum by (server, container)
-        (rate(web_requests_total{server=~"$server", app=~"$app", status="5xx"}[5m]))
+        (rate(web_requests_total{server=~"$server", app=~"$app", status=~"5xx|gave_up"}[5m]))
       name: "{{ container }} on {{ server }}"
   - - title: Half of the visits are answered within
       shows: lines

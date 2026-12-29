@@ -85,6 +85,18 @@ def test_M1_numbers_arrive_about_the_server_the_apps_and_their_visits() -> None:
     assert 100 < sent < 2000, f"{sent} numbers, and 10,000 are free for all servers"
 
 
+def test_M1_errors_and_visitors_who_gave_up_are_counted() -> None:
+    """Found on 2026-12-29: an app that hangs had no errors at all on the dashboards."""
+    page = "https://shop.example.com/healthz"
+    bench.as_root("docker pause app-shop-web-1")
+    bench.fetch(page, "--max-time", "3")
+    bench.as_root("docker unpause app-shop-web-1 && docker stop app-shop-web-1")
+    bench.fetch(page)
+    for status in ("gave_up", "5xx"):
+        visits = f'web_requests_total{{app="shop",status="{status}"}}'
+        assert wait_for(lambda: watched.numbers(visits), status)
+
+
 def strange_logins() -> list[str]:
     """Without the first install, which had to come in before there was a tunnel."""
     found = watched.lines(f'{{event="strange_login"}} != " from {bench.VISITOR} "')
@@ -98,6 +110,24 @@ def test_M4_logins_arrive_and_a_strange_one_stands_out() -> None:
     said = "Accepted publickey for alice from 192.0.2.66 port 1 ssh2"
     bench.as_root(f"systemd-cat --identifier=sshd-session echo '{said}'")
     assert wait_for(strange_logins, "strange login") == [said]
+
+
+def test_M4_a_noisy_program_hides_no_login() -> None:
+    """Found on 2026-12-29: the whole server shared one limit, and a restart used it up."""
+    # Longer than what is let through at once lasts, so the logins come when nothing is left.
+    noise = "for _ in $(seq 120); do seq 50; sleep 0.1; done"
+    bench.as_root(f"systemd-run --unit=noisy sh -c '{noise}'")
+    time.sleep(6)
+    said = [
+        f"Accepted publickey for alice from 192.0.2.66 port {port} ssh2"
+        for port in (1, 2, 3)
+    ]
+    for login in said:
+        bench.as_root(f"systemd-cat --identifier=sshd-session echo '{login}'")
+    lost = "loki_process_dropped_lines_by_label_total"
+    noisy = f'{lost}{{label_value="noisy.service"}} > 0'
+    assert wait_for(lambda: watched.numbers(noisy), "count of what was dropped")
+    assert sorted(strange_logins()) == said
 
 
 def the_phone_gets_another_address(everyone: dict[str, Any]) -> None:

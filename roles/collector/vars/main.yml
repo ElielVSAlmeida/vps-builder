@@ -13,7 +13,7 @@ __collector_logs_unit: run-vps\x2dlogs.mount
 
 __collector_ca_file: /etc/alloy/authority.pem
 
-# For each app, and for the server's own log (M5).
+# For each app, and for each part of the server's own log (M5).
 __collector_lines_a_second: 50
 __collector_lines_at_once: 2000
 

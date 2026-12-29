@@ -126,9 +126,11 @@ loki.process "containers" {
 			template = "{% raw %}{{ if .container }}{{ TrimSuffix (TrimPrefix .container (printf \"app-%s-\" .app)) \"-1\" }}{{ end }}{% endraw %}"
 		}
 
+		// The web server writes 499 when a visitor went away before there was an answer. As
+		// "4xx" it would look like a mistake of the visitor, but the app may hang.
 		stage.template {
 			source   = "status"
-			template = "{% raw %}{{ printf \"%.1s\" .status }}xx{% endraw %}"
+			template = "{% raw %}{{ if eq .status \"499\" }}gave_up{{ else }}{{ printf \"%.1s\" .status }}xx{{ end }}{% endraw %}"
 		}
 
 		stage.labels {
@@ -139,7 +141,7 @@ loki.process "containers" {
 			metric.counter {
 				name              = "requests_total"
 				prefix            = "web_"
-				description       = "Visits, by the first digit of the answer"
+				description       = "Visits, by the first digit of the answer, or gave_up"
 				match_all         = true
 				action            = "inc"
 				max_idle_duration = "24h"
@@ -236,10 +238,13 @@ loki.process "journal" {
 		}
 	}
 
+	// Each part of the server on its own (M5). With one limit for all, a restart alone used
+	// it up, and the login of a stranger could be among the lines that were left out.
 	stage.limit {
-		rate  = {{ __collector_lines_a_second }}
-		burst = {{ __collector_lines_at_once }}
-		drop  = true
+		by_label_name = "unit"
+		rate          = {{ __collector_lines_a_second }}
+		burst         = {{ __collector_lines_at_once }}
+		drop          = true
 	}
 
 	// Any program chooses its own name, so it is no label, which are limited in number.
