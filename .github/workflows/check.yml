@@ -45,6 +45,12 @@ jobs:
       # Without this check the machine would be emulated and use up the minutes.
       - name: Get access to KVM
         run: sudo chmod 0666 /dev/kvm && test -w /dev/kvm
+      # The machines and their saved states grow to about 18 GB. GitHub promises 14 GB.
+      - name: Make room by removing software that nothing here uses
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Install QEMU
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils xorriso
       - name: Install the pinned tools and collections
