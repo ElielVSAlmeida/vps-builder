@@ -1,7 +1,7 @@
 """B1 to B4: the copies at the other provider, read back with the server's own key."""
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from app_files import App
@@ -53,7 +53,7 @@ def times(listed: list[dict[str, str]], expected: list[str]) -> Times:
 @pytest.fixture(scope="module")
 def now(server: Server, expected: list[str]) -> datetime:
     """The server's clock, which also dated the copies."""
-    return datetime.fromtimestamp(int(server.as_root("date +%s")), UTC)
+    return server.now()
 
 
 @pytest.fixture(scope="module")

@@ -1,6 +1,6 @@
 """M1 to M8: the server is watched, and somebody hears about it when something is wrong."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -86,15 +86,15 @@ def test_M8_alerts_dashboards_and_checks_are_as_in_this_repo(owner: Settings) ->
     assert Owner.of(owner).differences() == [], "run bin/apply"
 
 
-def test_M1_grafana_looks_at_every_alert(grafana: RealWeb) -> None:
-    assert grafana_status.broken_alerts(grafana, datetime.now(UTC)) == {}
+def test_M1_grafana_looks_at_every_alert(server: Server, grafana: RealWeb) -> None:
+    assert grafana_status.broken_alerts(grafana, server.now()) == {}
 
 
-def test_M1_messages_get_through(grafana: RealWeb) -> None:
+def test_M1_messages_get_through(server: Server, grafana: RealWeb) -> None:
     """Without the heartbeat, nobody would notice that the alerts themselves stopped."""
     assert grafana_status.undelivered(grafana) == {}
     last = grafana_status.last_message(grafana, HEARTBEAT)
     assert (
         last
     ), "Grafana never called Healthchecks.io. After the first bin/apply, wait 5 minutes"
-    assert datetime.now(UTC) - last < timedelta(minutes=15)
+    assert server.now() - last < timedelta(minutes=15)

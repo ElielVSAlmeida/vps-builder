@@ -3,7 +3,7 @@
 import json
 import shlex
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -25,7 +25,7 @@ def followers(apps: list[App]) -> dict[str, App]:
 
 
 def late(server: Server, versions: list[Version]) -> dict[str, str]:
-    now = datetime.fromtimestamp(int(server.as_root("date +%s")), UTC)
+    now = server.now()
     return {
         f"{version['app']}:{version['tag']}": version["checked"] or "never"
         for version in versions

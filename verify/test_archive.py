@@ -1,7 +1,7 @@
 """M9, M10: logs and numbers go to the owner's storage, and can be read there."""
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -40,8 +40,8 @@ def newest(server: Server, settings: dict[str, Any]) -> datetime:
 def test_M9_logs_were_uploaded_in_the_last_hours(
     server: Server, newest: datetime
 ) -> None:
-    now = datetime.fromtimestamp(int(server.as_root("date +%s")), UTC)
-    assert now - newest < OLDEST_ALLOWED, "see 'journalctl -u vps-archive-upload'"
+    age = server.now() - newest
+    assert age < OLDEST_ALLOWED, "see 'journalctl -u vps-archive-upload'"
 
 
 def test_M9_nothing_failed_while_collecting_them(
