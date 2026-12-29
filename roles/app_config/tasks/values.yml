@@ -21,6 +21,27 @@
     quiet: true
   when: __app_config_app.release | length > 0
 
+- name: Refuse an A/B test that leaves visitors without a version (P8)
+  ansible.builtin.assert:
+    that: __app_config_shares | sum == 100
+    fail_msg: >-
+      App '{{ __app_config_app.name }}' has shares in ab_test.versions of {{ __app_config_shares | join(' + ') or 'nothing' }}.
+      Expected numbers that are 100 together.
+    quiet: true
+  vars:
+    __app_config_shares: "{{ __app_config_app.versions | map(attribute='share') | list }}"
+
+- name: Refuse releases for a version of an app that has none (P8)
+  ansible.builtin.assert:
+    that: __app_config_app.release | length > 0 or item.tag == ''
+    fail_msg: >-
+      App '{{ __app_config_app.name }}' has follow: {{ item.tag }} in ab_test.versions, but a fixed image.
+      Expected release instead of image, or no follow.
+    quiet: true
+  loop: "{{ __app_config_app.versions }}"
+  loop_control:
+    label: "{{ item.name }}"
+
 - name: Refuse a folder, secret or container name that is used twice (C4)
   ansible.builtin.assert:
     that: item.value | length == item.value | unique | length

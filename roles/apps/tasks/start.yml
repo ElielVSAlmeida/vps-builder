@@ -33,8 +33,13 @@
         project_src: "{{ __apps_folder }}"
         remove_orphans: true
 
-    - name: Look up its address
-      ansible.builtin.command: docker inspect app-{{ __apps_app.name }}-web-1
+    - name: Look up its address, or that of each version
+      ansible.builtin.command:
+        argv: "{{ ['docker', 'inspect'] + __apps_websites }}"
+      vars:
+        __apps_websites: >-
+          {{ __apps_app.versions | map(attribute='service')
+             | map('regex_replace', '^(.*)$', 'app-' ~ __apps_app.name ~ '-\1-1') | list }}
       changed_when: false
       check_mode: false
       register: __apps_container
@@ -51,8 +56,10 @@
         timeout: 5
       vars:
         __apps_network: app-{{ __apps_app.name }}_edge
-        __apps_address: >-
-          {{ (__apps_container.stdout | from_json)[0].NetworkSettings.Networks[__apps_network].IPAddress }}
+        __apps_address: "{{ item.NetworkSettings.Networks[__apps_network].IPAddress }}"
+      loop: "{{ __apps_container.stdout | from_json }}"
+      loop_control:
+        label: "{{ item.Name }}"
       register: __apps_health
       until: __apps_health.status == 200
       retries: 20 # each try takes at least a second, so this is at least a minute

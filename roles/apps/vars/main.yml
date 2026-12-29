@@ -12,6 +12,25 @@ __apps_databases: >-
   {%- endfor -%}
   {{ databases }}
 
+# What visitors reach, one for each version of an A/B test, and then the workers. Workers do
+# what the first version does, and are not told about the test (P8). With releases, the
+# server fills in the image (P4).
+__apps_containers: >-
+  {%- set containers = [] -%}
+  {%- set variable = 'IMAGE_' if __apps_app.release else '' -%}
+  {%- for version in __apps_app.versions -%}
+  {%- set told = {'AB_TEST': __apps_app.ab_test.name, 'AB_VERSION': version.name} if __apps_app.ab_test else {} -%}
+  {%- set _ = containers.append(__apps_app | combine({
+        'service': version.service, 'release_variable': variable and variable ~ version.service | upper | replace('-', '_'),
+        'environment': __apps_app.environment | combine(version.environment, told)})) -%}
+  {%- endfor -%}
+  {%- for name, worker in __apps_app.workers | dictsort -%}
+  {%- set _ = containers.append(__apps_app | combine(worker, {
+        'service': name, 'release_variable': containers[0].release_variable,
+        'environment': __apps_app.environment | combine(__apps_app.versions[0].environment)})) -%}
+  {%- endfor -%}
+  {{ containers }}
+
 # Paths are inside the folder of the app. The user is a number inside the container.
 __apps_folders: >-
   {%- set folders = [{'path': 'secrets', 'user': 0}, {'path': 'adaptors', 'user': 0}, {'path': 'data', 'user': 0}] -%}
@@ -25,9 +44,10 @@ __apps_folders: >-
   {{ folders }}
 
 # The app and its database each get their own copy of the password, which only they can read.
+# The login in front of the app is not its business (P9).
 __apps_secret_files: >-
   {%- set files = [] -%}
-  {%- for name in apps_secrets[__apps_app.name] | default({}) -%}
+  {%- for name in apps_secrets[__apps_app.name] | default({}) if not (__apps_app.login and name == 'login_hash') -%}
   {%- set _ = files.append({'path': 'secrets/' ~ name, 'user': __apps_app.user, 'secret': name}) -%}
   {%- endfor -%}
   {%- for database in __apps_databases -%}

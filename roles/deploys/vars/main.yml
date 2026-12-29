@@ -18,7 +18,7 @@ __deploys_settings:
     {%- set _ = apps.append({
           'name': app.name, 'image': app.release.image, 'signed_for': app.release.app,
           'key_file': __deploys_keys ~ '/' ~ app.name ~ '.pub',
-          'versions': [{'name': '', 'service': 'web', 'tag': app.release.follow}],
+          'versions': app.versions | community.general.keep_keys(target=['name', 'service', 'tag']),
           'workers': app.workers | list, 'port': app.port, 'health': app.health,
           'domain': app.domains[0]}) -%}
     {%- endfor -%}

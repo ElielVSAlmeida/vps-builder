@@ -33,6 +33,7 @@
     owner: "{{ web_user_offset + 1000 }}"
     group: "{{ web_user_offset + 1000 }}"
     mode: "0400"
+  no_log: "{{ web_apps | selectattr('login') | length > 0 }}" # then it has the hash of a password
 
 - name: Describe its container (D7)
   ansible.builtin.template:

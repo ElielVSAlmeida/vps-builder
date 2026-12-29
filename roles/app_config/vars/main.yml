@@ -26,6 +26,8 @@ __app_config_app_spec:
   workers: {type: dict}
   upload_limit: {type: str}
   response_timeout: {type: str}
+  ab_test: {type: dict}
+  login: {type: dict}
 # Either a fixed image, or releases that the server follows by itself (P2).
 __app_config_image_or_release:
   mutually_exclusive: [[image, release]]
@@ -35,6 +37,19 @@ __app_config_release_spec:
   key: {type: str, required: true}
   app: {type: str}
   follow: {type: str}
+__app_config_ab_test_spec:
+  name: {type: str, required: true}
+  versions:
+    type: list
+    elements: dict
+    required: true
+    options:
+      name: {type: str, required: true}
+      share: {type: int, required: true}
+      follow: {type: str}
+      environment: {type: dict}
+__app_config_login_spec:
+  user: {type: str, required: true}
 __app_config_worker_spec:
   command: {type: list, elements: str, required: true}
   memory: {type: str, required: true}
@@ -43,7 +58,8 @@ __app_config_worker_spec:
 __app_config_need_spec:
   memory: {type: str, required: true}
   cpus: {type: float}
-__app_config_not_a_text: [domains, command, writable, scratch, secrets, environment, needs, workers, release]
+__app_config_not_a_text:
+  [domains, command, writable, scratch, secrets, environment, needs, workers, release, ab_test, login]
 
 # Used when an app file leaves them out.
 __app_config_optional:
@@ -58,14 +74,17 @@ __app_config_optional:
   workers: {}
   upload_limit: 10MB
   response_timeout: 60s
+  ab_test: {}
+  login: {}
 
-# Release, workers and databases of the app that is being checked, with the spec for each.
+# Groups of settings of the app that is being checked, with the spec for each.
 __app_config_parts: >-
   {%- set parts = [] -%}
-  {%- if __app_config_app.settings.release | default({}) -%}
-  {%- set _ = parts.append({'name': __app_config_app.name ~ '.release',
-                            'settings': __app_config_app.settings.release, 'spec': __app_config_release_spec}) -%}
-  {%- endif -%}
+  {%- for name, spec in [('release', __app_config_release_spec), ('ab_test', __app_config_ab_test_spec),
+                         ('login', __app_config_login_spec)] if __app_config_app.settings[name] | default({}) -%}
+  {%- set _ = parts.append({'name': __app_config_app.name ~ '.' ~ name,
+                            'settings': __app_config_app.settings[name], 'spec': spec}) -%}
+  {%- endfor -%}
   {%- for name, settings in (__app_config_app.settings.workers | default({})).items() -%}
   {%- set _ = parts.append({'name': __app_config_app.name ~ '.workers.' ~ name,
                             'settings': settings, 'spec': __app_config_worker_spec}) -%}
@@ -75,6 +94,20 @@ __app_config_parts: >-
                             'settings': settings, 'spec': __app_config_need_spec}) -%}
   {%- endfor -%}
   {{ parts }}
+
+# The containers that visitors reach. Without a test there is one, without a name. The first
+# is always called web, so starting or ending a test does not replace it (P8).
+__app_config_versions: >-
+  {%- set versions = [] -%}
+  {%- set test = __app_config_filled.ab_test | default({'versions': [{'name': '', 'share': 100}]}, true) -%}
+  {%- for version in test.versions -%}
+  {%- set _ = versions.append({
+        'name': version.name, 'share': version.share | int,
+        'service': 'web' if loop.first else 'web-' ~ version.name,
+        'tag': version.follow | default(__app_config_release.follow | default(''), true),
+        'environment': version.environment | default({}, true)}) -%}
+  {%- endfor -%}
+  {{ versions }}
 
 __app_config_up_to_65535: >-
   ^([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$
@@ -130,6 +163,18 @@ __app_config_rules:
   response_timeout:
     pattern: '^[1-9][0-9]*[sm]$'
     expected: a time such as 30s or 5m
+  ab_test: # becomes part of the cookie's name
+    pattern: '^[a-z][a-z0-9_-]{0,29}$'
+    expected: a name in small letters, digits, dashes and underscores, such as checkout
+  ab_version: # becomes part of the container's name, and the value of the cookie
+    pattern: '^[a-z][a-z0-9]{0,9}$'
+    expected: up to 10 small letters and digits, such as a
+  ab_share:
+    pattern: '^([1-9][0-9]?|100)$'
+    expected: how many of 100 new visitors get this version, from 1 to 100
+  login_user:
+    pattern: '^[A-Za-z0-9._-]{1,30}$'
+    expected: a name with letters, digits, dots and dashes, such as owner
 
 # Every value of the app that is being checked, with the rule it must follow.
 __app_config_values: >-
@@ -142,6 +187,20 @@ __app_config_values: >-
   {%- for name, rule in [('image', 'release_image'), ('app', 'release_app'), ('follow', 'release_tag')] if app.release -%}
   {%- set _ = values.append({'setting': 'release.' ~ name, 'value': app.release[name], 'rule': rule}) -%}
   {%- endfor -%}
+  {%- for version in app.versions if app.ab_test -%}
+  {%- set _ = values.append({'setting': 'ab_test.name', 'value': app.ab_test.name, 'rule': 'ab_test'}) -%}
+  {%- set _ = values.append({'setting': 'ab_test.versions.name', 'value': version.name, 'rule': 'ab_version'}) -%}
+  {%- set _ = values.append({'setting': 'ab_test.versions.share', 'value': version.share, 'rule': 'ab_share'}) -%}
+  {%- if app.release -%}
+  {%- set _ = values.append({'setting': 'ab_test.versions.follow', 'value': version.tag, 'rule': 'release_tag'}) -%}
+  {%- endif -%}
+  {%- for name in version.environment -%}
+  {%- set _ = values.append({'setting': 'ab_test.versions.environment', 'value': name, 'rule': 'variable'}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {%- if app.login -%}
+  {%- set _ = values.append({'setting': 'login.user', 'value': app.login.user, 'rule': 'login_user'}) -%}
+  {%- endif -%}
   {%- for setting, rule, listed in [('domains', 'domain', app.domains), ('writable', 'folder', app.writable),
                                     ('scratch', 'folder', app.scratch), ('secrets', 'secret', app.secrets),
                                     ('environment', 'variable', app.environment), ('workers', 'worker', app.workers)] -%}
@@ -162,14 +221,15 @@ __app_config_must_differ:
   writable and scratch: "{{ __app_config_app.writable + __app_config_app.scratch }}"
   secrets and database passwords: "{{ __app_config_secret_names }}"
   workers and needs: "{{ __app_config_app.workers | list + __app_config_app.needs | list }}"
+  ab_test.versions: "{{ __app_config_app.versions | map(attribute='name') | list }}"
 
 __app_config_domains: "{{ app_config_apps | map(attribute='domains') | flatten }}"
 
-# Of every app, database and worker together, in MB (R2).
+# Of every app, database and worker together, in MB (R2). Each version of an A/B test counts.
 __app_config_memory_limits: >-
   {%- set limits = [] -%}
   {%- for app in app_config_apps -%}
-  {%- for part in [app] + app.workers.values() | list + app.needs.values() | list -%}
+  {%- for part in [app] * app.versions | length + app.workers.values() | list + app.needs.values() | list -%}
   {%- set _ = limits.append((part.memory[:-1] | int) * (1024 if part.memory[-1] == 'g' else 1)) -%}
   {%- endfor -%}
   {%- endfor -%}
@@ -177,7 +237,8 @@ __app_config_memory_limits: >-
 
 __app_config_secret_file: "{{ app_config_folder }}/{{ __app_config_app.name }}.sops.yml"
 __app_config_secret_names: >-
-  {{ __app_config_app.secrets + __app_config_app.needs | map('regex_replace', '$', '_password') | list }}
+  {{ __app_config_app.secrets + __app_config_app.needs | map('regex_replace', '$', '_password') | list
+     + (['login_hash'] if __app_config_app.login else []) }}
 # Names only. An empty value counts as missing.
 __app_config_filled_in: >-
   {{ app_config_secrets[__app_config_app.name] | dict2items

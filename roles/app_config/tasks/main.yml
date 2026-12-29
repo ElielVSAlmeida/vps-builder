@@ -41,7 +41,7 @@
     app_config_apps: >-
       {{ app_config_apps | default([])
          + [__app_config_optional | combine(__app_config_filled)
-            | combine({'name': item.name, 'release': __app_config_release})] }}
+            | combine({'name': item.name, 'release': __app_config_release, 'versions': __app_config_versions})] }}
     app_config_secrets: {}
   vars: # "writable:" with nothing behind it is the same as leaving it out
     __app_config_filled: >-
