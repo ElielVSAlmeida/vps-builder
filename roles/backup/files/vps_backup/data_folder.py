@@ -18,6 +18,7 @@ class DataFolder:
     """Example: DataFolder(Path("/srv/apps/blog")).was_cut_off"""
 
     def __init__(self, app_folder: Path) -> None:
+        self.place = app_folder
         self._current = app_folder / "data"
         # The name says how far a restore got, also after a restart in the middle of one.
         self._replaced = app_folder / "data-being-replaced"

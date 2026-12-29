@@ -14,6 +14,7 @@ from test_restore import copy_now, folders, read, write
 pytestmark = pytest.mark.usefixtures("installed_server")
 
 ADAPTORS = sample_apps.adaptors()
+UNIT = "vps-backup-rehearse.service"
 
 # The program's own settings, for a copy that it would never make itself.
 RESTIC = """python3 - <<'PYTHON'
@@ -41,9 +42,8 @@ def test_B5_good_copies_pass_and_nothing_is_left_behind() -> None:
     """Started the way its timer does, because the unit may write to few places."""
     write("live")
     copy_now()
-    unit = "vps-backup-rehearse.service"
     log = bench.as_root(
-        f"systemctl start {unit} || true; journalctl --unit {unit} --output cat"
+        f"systemctl start {UNIT} || true; journalctl --unit {UNIT} --output cat"
     )
     shown = map(json.loads, bench.as_root("vps-backup rehearsals").splitlines())
     results = {result["app"]: result for result in shown}
@@ -51,6 +51,16 @@ def test_B5_good_copies_pass_and_nothing_is_left_behind() -> None:
     assert leftovers() == "state.json\n"
     assert read() == ["live"] * 4
     assert folders() == ["data"]
+
+
+def test_B5_a_rehearsal_that_takes_too_long_leaves_nothing_behind() -> None:
+    """systemd stops it. A copy of a large database would fill the disk for a month."""
+    copy_now()
+    started = '[ -n "$(docker ps --quiet --filter name=rehearsal)" ]'
+    bench.as_root(f"""systemctl start --no-block {UNIT}
+        for try in $(seq 300); do {started} && exit 0; sleep 0.2; done; exit 1""")
+    bench.as_root(f"systemctl stop {UNIT}")
+    assert leftovers() == "state.json\n"
 
 
 @pytest.mark.parametrize("name", ADAPTORS)

@@ -1,6 +1,7 @@
 """The command vps-backup. Example: vps-backup copy blog"""
 
 import argparse
+import signal
 import sys
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -8,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from pathlib import Path
+from types import FrameType
 
 from vps_backup import commands, locks, state
 from vps_backup.errors import BackupError
@@ -59,8 +61,18 @@ def parse(arguments: list[str]) -> argparse.Namespace:
     return parser.parse_args(arguments)
 
 
+def stop(number: int, _: FrameType | None) -> None:
+    raise SystemExit(128 + number)
+
+
+def clean_up_when_stopped() -> None:
+    """systemd ends a run that takes too long, and Python would not clean up then."""
+    signal.signal(signal.SIGTERM, stop)
+
+
 def main(arguments: list[str]) -> int:
     chosen = parse(arguments)
+    clean_up_when_stopped()
     settings, programs = Settings.read(), RealPrograms()
     server = commands.Server(
         settings,

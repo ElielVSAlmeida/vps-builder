@@ -87,6 +87,11 @@ class Restic:
         self._checked(f"{copy.app}/{copy.part}: restic dump", sent)
         self._checked(f"{copy.app}/{copy.part}: tar", listed)
 
+    def size(self, copy: Copy) -> int:
+        """How many bytes it has once it is restored, which is more than it takes here."""
+        measure = ["stats", "--json", "--mode=restore-size", copy.id]
+        return int(json.loads(self._restic(measure))["total_size"])
+
     def copies(self) -> list[Copy]:
         """Every copy that is still there, in no particular order."""
         snapshots = json.loads(self._restic(["snapshots", "--json"]))

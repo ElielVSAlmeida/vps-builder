@@ -1,23 +1,25 @@
 """Loads a copy into a throwaway database, to prove that it can be restored (B5)."""
 
 import json
-import os
 import shutil
 from pathlib import Path
 
 from vps_backup.containers import Containers
 from vps_backup.data_folder import create_like
+from vps_backup.disk import compared, free_space, used_space
 from vps_backup.errors import BackupError
 from vps_backup.programs import Programs
 from vps_backup.settings import FILES, App
 from vps_backup.storage import Copy, Restic
 
-# Without a network, a loaded job queue cannot send anything a second time.
+# Without a network, a loaded job queue cannot send anything a second time. If the server
+# runs out of memory, Linux ends the program with the highest score first: this one.
 OVERRIDE = """services:
   {name}:
     network_mode: none
     networks: !reset null
     restart: "no"
+    oom_score_adj: 1000
     volumes:
       - {{type: bind, source: {source}, target: {target}}}
 """
@@ -25,22 +27,6 @@ OVERRIDE = """services:
 
 class RehearsalError(BackupError):
     """The copy cannot be trusted, or there was no room to try it."""
-
-
-def free_space(folder: Path) -> int:
-    return shutil.disk_usage(folder).free
-
-
-def used_space(folder: Path) -> int:
-    """Files of a database that runs can disappear while they are counted."""
-    total = 0
-    for place, _, names in os.walk(folder):
-        for name in names:
-            try:
-                total += os.lstat(os.path.join(place, name)).st_blocks * 512
-            except FileNotFoundError:
-                continue
-    return total
 
 
 class Rehearsal:
@@ -87,13 +73,12 @@ class Rehearsal:
         return expected, self._own.contents(database)
 
     def _check_space(self, copy: Copy) -> None:
-        """A full disk would stop every app on the server."""
         needed = 2 * used_space(self._live_folder / "data" / copy.part)
         free = free_space(self._live_folder)
         if free < needed:
             raise RehearsalError(
                 f"{copy.app}/{copy.part}: not enough free disk space to try the copy: "
-                f"{free // 2**20} MB free, expected {needed // 2**20} MB"
+                f"{compared(free, needed)}"
             )
 
     def _prepare(self, name: str) -> None:
@@ -109,6 +94,7 @@ class Rehearsal:
         (self._folder / "override.yml").write_text(text)
 
     def _clean(self) -> None:
-        self._leftovers.try_to("down", "--volumes", "--remove-orphans")
+        # Nothing here is worth a clean end, and systemd does not wait long for one.
+        self._leftovers.try_to("down", "--volumes", "--remove-orphans", "--timeout=1")
         if self._folder.exists():
             shutil.rmtree(self._folder)

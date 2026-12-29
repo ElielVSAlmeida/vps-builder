@@ -25,13 +25,21 @@ class State:
         self._remember("storages", address, identity)
 
     def first_copy(self, app: str, part: str) -> datetime | None:
-        """When this server copied a part for the first time (B4)."""
-        found = self._known("first_copies").get(f"{app}/{part}")
-        return datetime.fromisoformat(found) if found else None
+        """Since when this server is the one that copies a part (B4, B6)."""
+        return self._time("first_copies", app, part)
 
-    def remember_copy(self, app: str, part: str, time: datetime) -> None:
+    def last_copy(self, app: str, part: str) -> datetime | None:
+        """The last one that is complete. The storage also has some that are not (B1)."""
+        return self._time("last_copies", app, part)
+
+    def remember_start(self, app: str, part: str, time: datetime) -> None:
+        """From now on, this server may copy the part."""
         if not self.first_copy(app, part):
             self._remember("first_copies", f"{app}/{part}", time.isoformat())
+
+    def remember_copy(self, app: str, part: str, time: datetime) -> None:
+        self.remember_start(app, part, time)
+        self._remember("last_copies", f"{app}/{part}", time.isoformat())
 
     def rehearsal(self, app: str) -> tuple[datetime, str | None] | None:
         """When the copies of an app were last tried, and what was wrong (B5)."""
@@ -43,6 +51,10 @@ class State:
     def remember_rehearsal(self, app: str, time: datetime, problem: str | None) -> None:
         result = {"time": time.isoformat(), "problem": problem}
         self._remember("rehearsals", app, result)
+
+    def _time(self, kind: str, app: str, part: str) -> datetime | None:
+        found = self._known(kind).get(f"{app}/{part}")
+        return datetime.fromisoformat(found) if found else None
 
     def _read(self) -> dict[str, dict[str, Any]]:
         return json.loads(self._file.read_text()) if self._file.exists() else {}

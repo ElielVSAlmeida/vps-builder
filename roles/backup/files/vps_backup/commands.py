@@ -14,7 +14,7 @@ from vps_backup.errors import BackupError
 from vps_backup.preparing import prepare
 from vps_backup.programs import Programs
 from vps_backup.rehearsal import Rehearsal
-from vps_backup.restoring import Restore, choose, shown
+from vps_backup.restoring import Restore, choose, missing, shown
 from vps_backup.rights import can_delete
 from vps_backup.settings import App, Settings
 from vps_backup.state import State
@@ -52,7 +52,13 @@ def report(event: str, **details: str) -> None:
 def run_prepare(server: Server, _: argparse.Namespace) -> int:
     address = server.settings.environment["RESTIC_REPOSITORY"]
     is_new = prepare(server.storage, server.state, address)
-    report("created" if is_new else "ready")
+    never = [
+        f"{app.name}/{part}"
+        for app in server.settings.apps
+        for part in app.parts
+        if not server.state.last_copy(app.name, part)
+    ]
+    report("created" if is_new else "ready", never_copied=", ".join(never))
     return 0
 
 
@@ -90,12 +96,33 @@ def run_copy(server: Server, chosen: argparse.Namespace) -> int:
     return WAITING if waiting else 0
 
 
-def run_choose(server: Server, chosen: argparse.Namespace) -> int:
-    """What a restore would load, for the question that bin/restore asks first."""
+def plan_restore(
+    server: Server, chosen: argparse.Namespace
+) -> list[tuple[App, list[Copy]]]:
+    """What to load for each app. One without copies gets none, unless no app has any."""
     copies = server.storage.copies()
-    for app in chosen_apps(server, chosen):
-        for copy in choose(app, copies, chosen.at):
+    plan, refused = [], None
+    for app in (app for app in chosen_apps(server, chosen) if app.parts):
+        try:
+            plan.append((app, choose(app, copies, chosen.at)))
+        except BackupError as error:
+            refused = refused or error
+            plan.append((app, []))
+    if refused and not any(own for _, own in plan):
+        raise refused
+    return plan
+
+
+def run_choose(server: Server, chosen: argparse.Namespace) -> int:
+    """What a restore would do, for the question that bin/restore asks first."""
+    for app, copies in plan_restore(server, chosen):
+        for copy in copies:
             print(f"{copy.app}/{copy.part}: {shown(copy.time)}")
+        if not copies:
+            print(f"{app.name}: no copy, so it stays as it is")
+            continue
+        for part in missing(app, copies):
+            print(f"{app.name}/{part}: NO COPY, so it will be empty")
     return 0
 
 
@@ -109,17 +136,15 @@ def restore_and_remember(server: Server, app: App, copies: list[Copy]) -> bool:
         report("failed", app=app.name, reason=f"{error}. {result}")
         return False
     for part in app.parts:
-        server.state.remember_copy(app.name, part, now)
+        server.state.remember_start(app.name, part, now)
     report("restored", app=app.name, data_from_before=str(kept))
     return True
 
 
 def run_restore(server: Server, chosen: argparse.Namespace) -> int:
     """Choose for all apps before the first one is touched."""
-    copies = server.storage.copies()
-    apps = [app for app in chosen_apps(server, chosen) if app.parts]
-    plan = [(app, choose(app, copies, chosen.at)) for app in apps]
-    results = [restore_and_remember(server, app, own) for app, own in plan]
+    plan = plan_restore(server, chosen)
+    results = [restore_and_remember(server, app, own) for app, own in plan if own]
     return 0 if all(results) else 1
 
 
@@ -127,7 +152,7 @@ def run_start_fresh(server: Server, chosen: argparse.Namespace) -> int:
     """Copy the data that is here now, although there are older copies from elsewhere."""
     app = server.settings.app(chosen.app)
     for part in app.parts:
-        server.state.remember_copy(app.name, part, datetime.now(UTC))
+        server.state.remember_start(app.name, part, datetime.now(UTC))
     report("fresh", app=app.name)
     return 0
 
@@ -140,7 +165,7 @@ def find_problems(server: Server, app: App) -> list[str]:
         copies = choose(app, server.storage.copies(), None)
     except BackupError as error:
         return [str(error)]
-    problems = []
+    problems = [f"there is no copy of {app.name}/{p}" for p in missing(app, copies)]
     for copy in copies:
         try:
             rehearsal.run(copy)
@@ -169,11 +194,16 @@ def run_clean(server: Server, _: argparse.Namespace) -> int:
 
 
 def run_list(server: Server, _: argparse.Namespace) -> int:
-    """What verify reads. "first" is when this server started to copy the part."""
+    """What verify reads: every copy, and what this server remembers about its part.
+
+    "first" is when it started to copy the part, "last" its last complete copy.
+    """
     for copy in sorted(server.storage.copies(), key=lambda copy: copy.time):
         first = server.state.first_copy(copy.app, copy.part)
-        times = {"time": copy.time.isoformat(), "first": first and first.isoformat()}
-        print(json.dumps({"app": copy.app, "part": copy.part, **times}))
+        last = server.state.last_copy(copy.app, copy.part)
+        times = {"time": copy.time, "first": first, "last": last}
+        shown_times = {name: time and time.isoformat() for name, time in times.items()}
+        print(json.dumps({"app": copy.app, "part": copy.part, **shown_times}))
     return 0
 
 
