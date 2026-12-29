@@ -124,4 +124,6 @@ def look_now() -> None:
 
     While it is busy, this waits until it is done and has written down how it went.
     """
-    bench.as_root("systemctl start vps-deploy.service || true")
+    # Without the reset, systemd silently skips the sixth start within 10 seconds.
+    bench.as_root("""systemctl reset-failed vps-deploy.service
+        systemctl start vps-deploy.service || true""")
