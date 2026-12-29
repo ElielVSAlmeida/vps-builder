@@ -160,7 +160,7 @@ def test_S4_password_of_the_backups(tmp_path: Path) -> None:
     restored = bench.run("bin/restore", str(config), "web1", "blog", "--yes")
     assert restored.returncode == 0, restored.stdout[-3000:]
     assert read() == ["precious"] * 4
-    checks = bench.verify("-k", "backup or B1 or B4", config=config)
+    checks = bench.verify("-k", "test_backup or test_archive", config=config)
     assert checks.returncode == 0, checks.stdout[-3000:]
     opened = f"""export AWS_ACCESS_KEY_ID={place["key_id"]} AWS_SECRET_ACCESS_KEY={place["key"]}
         export RESTIC_PASSWORD={known["backup_password"]}
