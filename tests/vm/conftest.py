@@ -64,6 +64,15 @@ def wait_for_websites() -> None:
             time.sleep(2)
 
 
+def wait_for_databases() -> None:
+    """They can take longer than the websites, a minute or more on GitHub's machines."""
+    deadline = time.monotonic() + 240
+    while missing := bench.containers_not_ready():
+        if time.monotonic() > deadline:
+            pytest.fail(f"not ready within 240s of a restart: {missing}")
+        time.sleep(2)
+
+
 @pytest.fixture(scope="session")
 def install(request: pytest.FixtureRequest) -> None:
     """Install once per test run, then restart, because some mistakes only show then."""
@@ -75,6 +84,7 @@ def install(request: pytest.FixtureRequest) -> None:
     assert result.returncode == 0, result.stdout[-3000:]
     restart_web1()
     wait_for_websites()
+    wait_for_databases()
     bench.snapshot("save", "installed")
 
 

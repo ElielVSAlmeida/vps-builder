@@ -83,6 +83,13 @@ def as_root(script: str) -> str:
     return result.stdout
 
 
+def containers_not_ready() -> list[str]:
+    """Those that stopped, and databases that do not answer yet, with their state."""
+    states = as_root("docker ps --all --format '{{.Names}}: {{.Status}}'").splitlines()
+    waiting = ("(health: starting)", "(unhealthy)")
+    return [s for s in states if ": Up " not in s or s.endswith(waiting)]
+
+
 def port_answers(port: int, address: str = PUBLIC) -> bool:
     """Whether the outside world can connect to a TCP port of web1."""
     probe = f"timeout 3 bash -c '</dev/tcp/{address}/{port}'"
