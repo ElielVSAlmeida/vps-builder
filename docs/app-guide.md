@@ -19,6 +19,7 @@ The server runs your app as one container from one image, next to other apps tha
 | Does HTTPS itself and passes plain HTTP on | Listen on one HTTP port, on all addresses (`0.0.0.0`) |
 | May restart it at any moment | Stop when told to (SIGTERM), and lose nothing |
 | Keeps what it prints, up to 50 MB | Log to the screen, not to files, and never log secrets or personal data |
+| Gives every request an ID, in the header `X-Request-ID` | Put it in every line it logs about that request, as `request_id` |
 
 **What it can reach:** the internet, its own databases and its own workers. Not other apps, not the server, not your devices.
 
@@ -462,6 +463,7 @@ This app runs on a server built with vps-builder. `app-guide.md` has the rules; 
 - Databases are reached by name (`postgres:5432`, `redis:6379`, `clickhouse:8123`) as user `app`. Keep trying to connect.
 - In PostgreSQL, never create another database or user: only the database `app` is backed up. Write files under a temporary name, then rename them.
 - Background jobs are workers with their own command, never cron.
+- Log one line of JSON per event to the screen, with the request's `X-Request-ID` as `request_id`.
 - A push to `main` goes live by itself. Every change to tables must also work with the version before, and with every version of an A/B test that runs. Remove or rename a column only after a release that no longer uses it.
 - In an A/B test, save `AB_TEST`, `AB_VERSION` and an ID of the visitor with every event.
 - Prove a change with `docker compose up --build` and the checklist in part 5. If something needs a rule to be loosened, stop and ask.

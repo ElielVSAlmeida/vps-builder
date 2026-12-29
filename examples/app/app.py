@@ -44,8 +44,12 @@ class Website(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(content).encode())
 
     def log_message(self, format: str, *args: object) -> None:
-        """No visitor address and no query, because both can be personal data."""
-        log(event="request", path=self.path.partition("?")[0])
+        """No visitor address and no query, because both can be personal data.
+
+        The server's own log has the same ID, so both lines can be found together.
+        """
+        path, request_id = self.path.partition("?")[0], self.headers["X-Request-ID"]
+        log(event="request", path=path, request_id=request_id)
 
 
 def work() -> None:
