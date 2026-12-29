@@ -16,17 +16,21 @@
     port: "22"
     proto: tcp
 
-- name: Allow web traffic and the tunnel itself
+- name: Allow the tunnel itself
   community.general.ufw:
     rule: allow
-    port: "{{ item.port }}"
-    proto: "{{ item.proto }}"
-  loop:
-    - {port: "80", proto: tcp}
-    - {port: "443", proto: tcp}
-    - {port: "{{ firewall_wireguard_port }}", proto: udp}
-  loop_control:
-    label: "{{ item.port }}/{{ item.proto }}"
+    port: "{{ firewall_wireguard_port }}"
+    proto: udp
+
+# For the server itself. The web server is a container, so the rules for containers
+# decide who reaches it, and in Cloudflare mode nobody else gets any answer (N5).
+- name: Answer on the web ports only if everyone may visit
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+    delete: "{{ '0.0.0.0/0' not in firewall_web_sources }}"
+  loop: ["80", "443"]
 
 - name: Deny everything else that comes in
   community.general.ufw:
@@ -36,7 +40,17 @@
     - incoming
     - routed
 
+- name: Do the same for containers
+  ansible.builtin.include_tasks:
+    file: containers.yml
+    apply: {tags: [access, apps]}
+
 - name: Turn the firewall on, now and at boot
   community.general.ufw:
     state: enabled
     logging: low
+
+- name: Load new rules for containers
+  community.general.ufw:
+    state: reloaded
+  when: __firewall_container_rules is changed or firewall_reload_anyway # noqa no-handler the login proof must come after it

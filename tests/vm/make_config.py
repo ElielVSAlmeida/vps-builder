@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import make_certificates
+import sample_apps
 import yaml
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
@@ -80,8 +82,19 @@ def password_hash(password: str) -> str:
     return run("openssl", "passwd", "-6", "-stdin", stdin=password)
 
 
+def web_settings(authority: str) -> Settings:
+    """Cloudflare mode, with the machine "outside" as Cloudflare and Let's Encrypt."""
+    return {
+        "web_mode": "cloudflare",
+        "cloudflare_client_ca": authority,
+        "cloudflare_addresses": ["192.0.2.21/32", "2001:db8::21/128"],
+        "web_acme_directory": "https://192.0.2.20:8443/acme/local/directory",
+        "web_acme_root": authority,
+    }
+
+
 def settings(
-    bench: Path, server_key: WireguardKey, password: str
+    bench: Path, server_key: WireguardKey, password: str, authority: str
 ) -> dict[str, Settings]:
     """Every file of the config repo, before encryption."""
     server = {
@@ -96,6 +109,7 @@ def settings(
         "host_vars/web1/main.yml": {
             "time_zone": "America/Sao_Paulo",
             "wireguard_address": SERVER_TUNNEL_ADDRESS,
+            **web_settings(authority),
         },
         "host_vars/web1/secrets.sops.yml": {
             "wireguard_private_key": server_key.private,
@@ -103,6 +117,7 @@ def settings(
                 name: password_hash(password) for name in DEVICES
             },
         },
+        **sample_apps.files("web1"),
     }
 
 
@@ -129,16 +144,21 @@ def build(bench: Path) -> None:
     password = secrets.token_hex(16)
     (bench / "sudo-password").write_text(password)
     server_key = new_wireguard_key()
+    authority = make_certificates.authority("test authority")
+    authority.save(bench, "ca")
+    authority.sign("zone").save(bench, "zone")
 
     config = bench / "config"
-    for name, values in settings(bench, server_key, password).items():
+    files = settings(bench, server_key, password, authority.pem)
+    for name, values in files.items():
         (config / name).parent.mkdir(parents=True, exist_ok=True)
         (config / name).write_text(yaml.safe_dump(values, sort_keys=False))
     rule = {"path_regex": r"\.sops\.yml$", "age": age_public}
     rules_file = config / ".sops.yaml"
     rules_file.write_text(yaml.safe_dump({"creation_rules": [rule]}))
-    secret_file = config / "host_vars/web1/secrets.sops.yml"
-    run("sops", "--config", str(rules_file), "encrypt", "--in-place", str(secret_file))
+    encrypt = ["sops", "--config", str(rules_file), "encrypt", "--in-place"]
+    for secret_file in config.rglob("*.sops.yml"):
+        run(*encrypt, str(secret_file))
 
     tunnel = {"wg0": outside_network(bench, server_key)}
     (bench / "outside-tunnel.yml").write_text(yaml.safe_dump({"tunnels": tunnel}))

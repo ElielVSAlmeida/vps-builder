@@ -1,0 +1,69 @@
+# Runs the app on your own computer under the rules of the server, so that problems show
+# up here. The server does not use this file. Example: docker compose up --build
+name: blog
+
+# What the server does to every container.
+x-rules: &rules
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:mode=1777"]
+
+x-app: &app
+  <<: *rules
+  build: .
+  image: blog
+  user: "1000:1000"
+  init: true
+  environment: {LOG_LEVEL: info}
+  volumes:
+    - data:/data
+    - ./dev-secrets:/run/secrets:ro
+  networks: [edge, private]
+  depends_on:
+    postgres: {condition: service_healthy}
+
+services:
+  web:
+    <<: *app
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
+    ports: ["127.0.0.1:8080:8080"]
+
+  mailer:
+    <<: *app
+    command: [python3, app.py, worker]
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 50
+
+  # The same image and address as on the server: postgres:5432, user app, database app.
+  postgres:
+    <<: *rules
+    image: docker.io/library/postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    user: "999:999"
+    tmpfs: ["/tmp:mode=1777", "/var/run/postgresql:mode=1777"]
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_DB: app
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./dev-secrets:/run/secrets:ro
+    networks: [private]
+    healthcheck:
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=app]
+      interval: 2s
+      retries: 30
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 200
+
+networks:
+  edge:
+  private: {internal: true} # databases have no way to the internet
+
+volumes:
+  data:
+  postgres:

@@ -1,0 +1,380 @@
+# Make an app fit the server
+
+For whoever builds the app: you, or a coding agent in the app's own repo. This file works on its own, so you can copy it there.
+
+- **New app:** follow parts 1 to 5.
+- **Existing app:** read part 1, then go through the table in part 6.
+
+The server runs your app as one container from one image, next to other apps that must never affect each other. That is why it is strict. An app that breaks a rule does not get an exception: it is refused, or it does not start.
+
+## 1. The rules
+
+| The server | So your app must |
+|---|---|
+| Runs it as a user that is not root, without any extra rights | Never need root, not even at the start |
+| Makes the whole disk read-only, except the folders you name | Write only to those folders and to `/tmp` |
+| Stops it when it uses more memory than its limit | Fit in it, also when busy |
+| Gives secrets as files, never as variables | Read `/run/secrets/NAME` |
+| Asks a health address, and expects 200 within a minute of starting | Have one that needs no login, such as `/healthz` |
+| Does HTTPS itself and passes plain HTTP on | Listen on one HTTP port, on all addresses (`0.0.0.0`) |
+| May restart it at any moment | Stop when told to (SIGTERM), and lose nothing |
+| Keeps what it prints, up to 50 MB | Log to the screen, not to files, and never log secrets or personal data |
+
+**What it can reach:** the internet, its own databases and its own workers. Not other apps, not the server, not your devices.
+
+## 2. The image
+
+This is the example from `examples/app` in the vps-builder repo. The same ideas work for every language.
+
+```dockerfile
+# An exact version and digest, so that the same code always gives the same image.
+FROM docker.io/library/python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
+
+# The server runs the app as this number. Put the same one in the app file, as "user".
+RUN adduser --disabled-password --uid 1000 app \
+    && mkdir /data && chown app:app /data
+
+# Before COPY, which would make the folder with the rights of the file, and closed to the app.
+WORKDIR /app
+
+# --chmod, because files that only you can read on your computer stay that way in the image.
+COPY --chmod=0555 start /usr/local/bin/start
+COPY --chmod=0444 app.py .
+
+USER 1000
+EXPOSE 8080
+ENTRYPOINT ["start"]
+CMD ["python3", "app.py"]
+```
+
+- This image is based on Alpine. On Debian or Ubuntu, write `useradd --uid 1000 app` instead of `adduser ...`. Some images have a user already, such as `node` with number 1000.
+- To copy a whole folder, write `COPY --chmod=a+rX . .`. The capital `X` keeps folders open to the app.
+- `start` is only for programs that read variables instead of files. See part 3.
+- **Never copy a secret into the image,** not even in a step that deletes it again. Everyone who has the image can read it.
+- Add a `.dockerignore` with at least `.git`, `.env` and `dev-secrets`.
+
+## 3. Secrets
+
+**If you can change the code,** read the file and remove spaces and line ends around the value:
+
+```python
+Path("/run/secrets/mail_password").read_text().strip()
+```
+
+**If the program only reads variables,** start it through this script. It turns `/run/secrets/mail_password` into `$MAIL_PASSWORD` inside the container only. Change the middle part to what your program expects.
+
+```sh
+#!/bin/sh
+# For programs that only read variables: turns every secret file into one, so
+# /run/secrets/mail_password becomes $MAIL_PASSWORD. Then it starts the program.
+# "docker inspect" does not show these, unlike variables in a Compose file.
+set -eu
+
+for file in /run/secrets/*; do
+    [ -f "$file" ] || continue
+    name=$(basename "$file" | tr '[:lower:]' '[:upper:]')
+    export "$name=$(cat "$file")"
+done
+
+# Put together whatever else your program expects. The user is always "app".
+if [ -n "${POSTGRES_PASSWORD:-}" ]; then
+    export DATABASE_URL="postgres://app:$POSTGRES_PASSWORD@postgres:5432/app"
+fi
+
+# exec, so that the program itself is told to stop, and not this script.
+exec "$@"
+```
+
+Settings that are not secret, such as a log level, go in the app file under `environment`.
+
+## 4. Databases, queues and background jobs
+
+Ask for a database in the app file. The app gets its own, which nothing else can reach. The user is always `app`, and the password is in `/run/secrets/<name>_password`.
+
+| `needs` | Address | Good to know |
+|---|---|---|
+| `postgres` | `postgres:5432` | The database is called `app` |
+| `redis` | `redis:6379` | Keeps its data. When full, it refuses new entries and never drops old ones, so give cache entries an expiry time |
+| `clickhouse` | `clickhouse:8123` (HTTP) or `clickhouse:9000` (its own protocol) | Needs at least 512 MB. Insert many rows at once, not one by one |
+
+- **Keep trying to connect.** After a restart of the server, the app can be up before its database.
+- **Change the database's tables in the start command,** before the website starts, for example `command: [sh, -c, "npm run migrate && exec node server.js"]`. It runs at every start, so repeating it must be harmless.
+
+**Background jobs** are workers: the same image with another command, running next to the website. A job that runs on a schedule keeps the schedule itself, for example `[sh, -c, "while true; do node report.js; sleep 3600; done"]`. `cron` does not work, because it needs root.
+
+Another kind of database is a new folder in `roles/apps/adaptors` of vps-builder. The `README.md` there tells how.
+
+## 5. Try it, then put it on the server
+
+### On your computer
+
+This Compose file applies the server's rules, so most problems show up here. The server never uses it.
+
+```yaml
+# Runs the app on your own computer under the rules of the server, so that problems show
+# up here. The server does not use this file. Example: docker compose up --build
+name: blog
+
+# What the server does to every container.
+x-rules: &rules
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:mode=1777"]
+
+x-app: &app
+  <<: *rules
+  build: .
+  image: blog
+  user: "1000:1000"
+  init: true
+  environment: {LOG_LEVEL: info}
+  volumes:
+    - data:/data
+    - ./dev-secrets:/run/secrets:ro
+  networks: [edge, private]
+  depends_on:
+    postgres: {condition: service_healthy}
+
+services:
+  web:
+    <<: *app
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
+    ports: ["127.0.0.1:8080:8080"]
+
+  mailer:
+    <<: *app
+    command: [python3, app.py, worker]
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 50
+
+  # The same image and address as on the server: postgres:5432, user app, database app.
+  postgres:
+    <<: *rules
+    image: docker.io/library/postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    user: "999:999"
+    tmpfs: ["/tmp:mode=1777", "/var/run/postgresql:mode=1777"]
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_DB: app
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./dev-secrets:/run/secrets:ro
+    networks: [private]
+    healthcheck:
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=app]
+      interval: 2s
+      retries: 30
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 200
+
+networks:
+  edge:
+  private: {internal: true} # databases have no way to the internet
+
+volumes:
+  data:
+  postgres:
+```
+
+Make secrets for your computer only, and keep them out of git:
+
+```sh
+echo dev-secrets >> .gitignore
+mkdir dev-secrets
+openssl rand -hex 24 > dev-secrets/mail_password
+openssl rand -hex 24 > dev-secrets/postgres_password
+chmod -R a+rX dev-secrets # the users in the containers have other numbers than you
+docker compose up --build
+```
+
+It fits when all of these are true:
+
+- [ ] `curl -i http://localhost:8080/healthz` answers 200
+- [ ] The log has no "permission denied" and no "read-only file system"
+- [ ] `docker stats` shows memory well below the limit while you use the app
+- [ ] `docker compose stop` takes a second or two, not ten
+- [ ] After `docker compose restart`, everything you saved is still there
+
+### Publish the image, and keep it private
+
+**Never make the image public.** Your code is in it. Everyone who can download it can read the code, look for mistakes in it at their leisure, and find any secret that was left in by accident. GitHub keeps a new image private, and one that was made public can never be made private again.
+
+1. Look for files that do not belong in the image, such as `.env`, `.git` or a copy of a database:
+
+   ```sh
+   docker build -t ghcr.io/YOU/blog:1.0.0 .
+   docker run --rm --entrypoint ls ghcr.io/YOU/blog:1.0.0 -laR .
+   ```
+
+   Build it for the server's processor. If your computer has another one, add `--platform linux/amd64`.
+
+2. Log in and push it. The password is a classic token of your own GitHub account with the right `write:packages`. It stays on your computer and never goes on the server:
+
+   ```sh
+   docker login ghcr.io --username YOU
+   docker push ghcr.io/YOU/blog:1.0.0
+   ```
+
+   Copy the digest that the last line prints. It starts with `sha256:`.
+
+3. Only the first time: let the server's own GitHub account read this image. On GitHub, open your profile, **Packages**, the image, then **Package settings**. Click **Invite teams or people**, enter that account, and choose the role **Read**. If the page says that access is inherited from a repository, turn that off first, so that the account never gets into your code repo.
+
+That account has a token that can only read images, and only the server has it. Step 7 of `docs/setup.md` in the vps-builder repo tells how to make both, once for all apps. Another registry than GitHub's works too, if it takes a name and a password.
+
+### Describe it in `my-servers`
+
+`my-servers` is your private config repo. The file's name is the app's name: `apps/web1/blog.yml` is the app `blog` on the server `web1`.
+
+```yaml
+image: ghcr.io/YOU/blog:1.0.0@sha256:... # the digest from above
+domains: [blog.example.com]
+port: 8080
+health: /healthz
+user: 1000
+memory: 256m
+cpus: 0.5
+processes: 100
+```
+
+These eight are required. The rest is optional:
+
+| Setting | Example | Meaning |
+|---|---|---|
+| `command` | `[python3, app.py]` | Replaces `CMD` of the image. `ENTRYPOINT` stays |
+| `writable` | `[/data]` | Folders to keep. They live in `/srv/apps/blog/data` on the server |
+| `scratch` | `[/var/cache/blog]` | Writable, but in memory: it is lost at a restart and counts towards `memory`. `/tmp` is always there |
+| `environment` | `{LOG_LEVEL: info}` | Variables that are not secret |
+| `secrets` | `[mail_password]` | Each becomes the file `/run/secrets/NAME` |
+| `needs` | `{postgres: {memory: 512m}}` | Databases, see part 4. `cpus` is 1 if left out |
+| `workers` | `{mailer: {command: [...], memory: 128m, cpus: 0.25, processes: 50}}` | Background jobs, see part 4 |
+| `upload_limit` | `1MB` | Largest upload. 10MB if left out |
+| `response_timeout` | `30s` | How long a visitor waits for the first part of an answer. 60s if left out |
+
+If the app has secrets or databases, put the values in `apps/web1/blog.sops.yml`:
+
+```yaml
+mail_password: "..."
+postgres_password: "..." # make it with: openssl rand -hex 24
+```
+
+Encrypt that file **before** you commit it:
+
+```sh
+sops encrypt --in-place apps/web1/blog.sops.yml
+```
+
+Point the domain to the server. Then, in the `vps-builder` folder:
+
+```sh
+bin/apply ../my-servers --tags apps
+bin/verify ../my-servers
+```
+
+`--tags apps` skips the hardening of the server, so it takes a few minutes less.
+
+## 6. An app that exists already
+
+Look for each of these in the app, its `Dockerfile` and its Compose file.
+
+| What it does now | What to do |
+|---|---|
+| Runs as root, or has no `USER` line | Create a user as in part 2, and `chown` only the folders it writes to |
+| Starts as root and changes user itself (`gosu`, `su-exec`, `PUID`) | Remove that step. The folders under `writable` already belong to the right user |
+| Listens on port 80 or 443 | Port 80 works, but a number above 1024 is safer. HTTPS inside the app has to be turned off |
+| Listens on `localhost` | Change it to `0.0.0.0` |
+| Reads passwords from variables or `.env` | Use the `start` script from part 3 |
+| Has a password in the image or in git | Take it out, **and replace the password**: it stays in the history |
+| Brings its own database in Compose | Remove it there and use `needs`. Change its address to `postgres`, `redis` or `clickhouse` |
+| Shares one database with other apps | Give it its own, and copy its data over |
+| Keeps its data in SQLite | Change it to `postgres`. Backups will copy files while the app is running, and an SQLite file copied in the middle of a change can be broken |
+| Uses MySQL or MariaDB | Change it to `postgres`, or add an adaptor for it first |
+| Saves uploads next to the code | Move them to a folder such as `/data`, and list it under `writable` |
+| Writes caches, sessions or compiled templates | List these folders under `scratch` |
+| Writes log files | Print to the screen instead |
+| Uses `cron` or `supervisor`, or starts several programs | One worker for each |
+| Redirects HTTP to HTTPS | Trust the header `X-Forwarded-Proto`, or turn the redirect off. Otherwise it redirects forever |
+| Looks at visitors' addresses | Use `X-Forwarded-For`. It has one address, and visitors cannot fake it. Tell your framework to trust the proxy |
+| Accepts only certain domain names | Allow every domain in `domains`. The health check uses the first one |
+| Needs the Docker socket, `privileged`, `cap_add` or the host's network | It cannot run here. Look for another way to do it |
+| Unpacks programs into `/tmp` and runs them | Programs cannot run from `/tmp`. Unpack them while building the image |
+| Has no health address | Add one, or use a page that always answers 200 without a login |
+| Has a `HEALTHCHECK` in its `Dockerfile` | It is ignored. The server asks the address in `health` |
+
+### Moving the data
+
+Put the app on the server first and let it start with an empty database. Then replace that database with the old one. For PostgreSQL:
+
+1. Where the old database runs, save it to a file. The two options leave out users that do not exist on the new server:
+
+   ```sh
+   pg_dump --no-owner --no-privileges OLD_DATABASE > old-database.sql
+   ```
+
+2. Copy the file to the server, become root there with `sudo -i`, and go to its folder.
+3. Stop the app and its workers, so that nothing writes in between. Then empty the database, load the file, and start them again. `mailer` is the worker in this example:
+
+   ```sh
+   docker stop app-blog-web-1 app-blog-mailer-1
+   docker exec app-blog-postgres-1 psql -U app -d postgres -c "DROP DATABASE app" -c "CREATE DATABASE app"
+   docker exec -i app-blog-postgres-1 psql -U app -d app -v ON_ERROR_STOP=1 --single-transaction < old-database.sql
+   docker start app-blog-web-1 app-blog-mailer-1
+   ```
+
+   **`DROP DATABASE` deletes what the new app has stored so far.** If the third line shows an error, nothing was loaded: fix the cause and repeat from the second line.
+4. Delete `old-database.sql` from the server.
+
+Files go into `/srv/apps/blog/data/app/` followed by the folder's name, such as `/srv/apps/blog/data/app/data` for `/data`. They must belong to the app's user **as the server sees it**: 1000000 plus its number, so `chown -R 1001000:1001000` for user 1000.
+
+## 7. When it does not start
+
+`bin/apply` stops, names the app, and prints the last lines of its log. A mistake in the app file is found before anything on the server changes.
+
+| Message | Usual cause |
+|---|---|
+| "did not answer 200 within a minute" | Wrong `port` or `health`, it listens on `localhost`, or it redirects to HTTPS |
+| "Permission denied" on the app's own files | They belong to root in the image and nobody else may read them. Copy them with `--chmod=a+rX`, as in part 2 |
+| "denied", "unauthorized" or "no basic auth credentials" | The server may not download the image. Give its account the role **Read** (part 5), or replace its token if that expired |
+| "Read-only file system" | Add the folder to `writable` or `scratch` |
+| "exec format error" | The image was built for another processor |
+| It restarts again and again without a message | Too little `memory`. `docker inspect NAME` shows `"OOMKilled": true` |
+| "resource temporarily unavailable" | `processes` is too low. Threads count too |
+
+On the server, `sudo docker logs app-blog-web-1` shows the whole log.
+
+## 8. What the server cannot do for you
+
+The server keeps a broken-into app away from other apps, from the server and from your devices. **It cannot stop someone from using a mistake in the app itself,** such as reading other users' data through your own website. Check these before the app gets real users:
+
+- [ ] **Updates:** turn on Dependabot alerts in the app's GitHub repo, and publish a new image when a library has a security fix. Build with a newer base image now and then. The server updates itself, but never what is inside your image.
+- [ ] **Passwords of users:** store them with Argon2id or bcrypt, never as text or with a fast hash. A login service or your framework's own login is safer than one you write.
+- [ ] **Guessing passwords:** limit how often someone can try. The server does not do that.
+- [ ] **Who may see what:** check on every request that this user may see this record, and not only that they are logged in.
+- [ ] **Input:** use your database library's parameters and never put input into SQL yourself. Let the template engine escape what users typed.
+- [ ] **Cookies:** `Secure`, `HttpOnly` and `SameSite=Lax`, and your framework's protection against forged forms (CSRF).
+- [ ] **Uploads:** check type and size, choose the file name yourself, and never run or include them.
+- [ ] **Debug mode is off,** and error pages show no code or settings.
+- [ ] **Payments:** use a hosted checkout, so that card data never reaches the server.
+- [ ] **Logs:** no passwords, tokens or personal data.
+
+## 9. For a coding agent
+
+Put this in the app's `CLAUDE.md` or `AGENTS.md`, next to a copy of this guide:
+
+```markdown
+This app runs on a server built with vps-builder. `app-guide.md` has the rules; follow them.
+
+- The container never runs as root, has no Linux capabilities, and its disk is read-only except `/tmp` and the folders under `writable` and `scratch`.
+- Secrets are files in `/run/secrets/`. Never put one in the image, in git, in `environment` or in the log.
+- The image stays private. Never publish it anywhere else and never change its visibility.
+- Go through part 8 for every change that touches logins, users' data, uploads or payments.
+- One HTTP port on 0.0.0.0, a health address without a login, and a clean stop on SIGTERM.
+- Databases are reached by name (`postgres:5432`, `redis:6379`, `clickhouse:8123`) as user `app`. Keep trying to connect.
+- Background jobs are workers with their own command, never cron.
+- Prove a change with `docker compose up --build` and the checklist in part 5. If something needs a rule to be loosened, stop and ask.
+```

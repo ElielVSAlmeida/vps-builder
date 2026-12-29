@@ -1,0 +1,68 @@
+# The files come first. Containers see them through a mount, so nothing here needs to be
+# readable for anyone else on the server.
+- name: Create its folders
+  ansible.builtin.file:
+    path: "{{ __apps_folder }}/{{ item.path }}"
+    state: directory
+    owner: "{{ apps_user_offset + item.user if item.user else 0 }}"
+    group: "{{ apps_user_offset + item.user if item.user else 0 }}"
+    mode: "0700"
+  loop: "{{ __apps_folders }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Write its secrets (S2)
+  ansible.builtin.copy:
+    content: "{{ apps_secrets[__apps_app.name][item.secret] | string }}"
+    dest: "{{ __apps_folder }}/{{ item.path }}"
+    owner: "{{ apps_user_offset + item.user }}"
+    group: "{{ apps_user_offset + item.user }}"
+    mode: "0400"
+  no_log: true
+  loop: "{{ __apps_secret_files }}"
+
+- name: Write the settings of its databases (N6)
+  ansible.builtin.template:
+    src: "{{ item.template }}"
+    dest: "{{ __apps_folder }}/{{ item.path }}"
+    owner: "{{ apps_user_offset + item.user }}"
+    group: "{{ apps_user_offset + item.user }}"
+    mode: "0400"
+  vars:
+    adaptor_password: "{{ apps_secrets[__apps_app.name][item.database ~ '_password'] }}"
+    adaptor_memory_bytes: "{{ item.memory_bytes }}"
+  no_log: true
+  loop: "{{ __apps_adaptor_files }}"
+
+- name: List what is there now
+  ansible.builtin.find:
+    paths:
+      - "{{ __apps_folder }}/secrets"
+      - "{{ __apps_folder }}/adaptors"
+    recurse: true
+    hidden: true
+  register: __apps_files
+
+- name: Describe its containers (C2, C3, N6, R1)
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ __apps_folder }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0600"
+  register: __apps_description
+
+# A preview did not write the new description, so there is nothing to compare.
+- name: Start it
+  ansible.builtin.include_tasks:
+    file: start.yml
+    apply: {tags: [apps]}
+  when: not (ansible_check_mode and __apps_description is changed)
+
+- name: Remove secrets that it no longer has (S2)
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ __apps_files.files | rejectattr('path', 'in', __apps_files_to_keep) }}"
+  loop_control:
+    label: "{{ item.path }}"

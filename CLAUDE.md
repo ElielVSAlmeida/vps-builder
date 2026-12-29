@@ -35,6 +35,7 @@ When a lint, test or `verify` command is added, write the exact command here in 
 - The same without installing again, after a run that installed: add `--reuse-install`. Never use it to prove a change to a role.
 - Return the test machines to a saved state: `tests/vm/snapshot load fresh`, or `installed`
 - Harden the servers of a config repo: `bin/apply CONFIG_FOLDER`
+- Only the apps, a few minutes faster: `bin/apply CONFIG_FOLDER --tags apps`
 - Only `verify`: `bin/verify CONFIG_FOLDER`
 
 Never commit with `--no-verify`.
@@ -61,7 +62,9 @@ The user's global CLAUDE.md still applies. Most of this project is Ansible, so r
 - Use `validate:` for files that can lock someone out, such as `sshd_config` and `sudoers`.
 - Restart services through handlers. Give every `command` or `shell` task a `changed_when` and a comment on why no module fits.
 - Set `no_log: true` on every task that handles a secret.
-- Pin exact versions of collections, packages from outside Ubuntu, container images (by digest) and CI actions (by full commit SHA).
+- Pin exact versions of collections, packages from outside Ubuntu, container images (by digest) and CI actions (by full commit SHA). Docker's own packages are the one exception: they update at night within their major version, so that security fixes do not wait for a person.
+- A new database or service for apps is a new folder in `roles/apps/adaptors` and one line in the app guide. Its `README.md` tells how.
+- `docs/app-guide.md` is copied into other repos, so it must make sense without this one. Change it together with `examples/app` and the rules in `roles/app_config`.
 
 ## Traps
 

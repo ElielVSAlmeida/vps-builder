@@ -1,0 +1,3 @@
+apps_list: "{{ app_config_apps }}"
+apps_secrets: "{{ app_config_secrets }}"
+apps_user_offset: "{{ container_user_offset }}"

@@ -1,0 +1,37 @@
+{{ ansible_managed | comment }}
+*filter
+
+# Ubuntu's own rules, unchanged. They keep common noise out of the log.
+{% for direction in ['input', 'output', 'forward'] %}
+:{{ item.chain }}-after-{{ direction }} - [0:0]
+{% endfor %}
+{% for quiet in item.quiet_ports %}
+-A {{ item.chain }}-after-input -p {{ quiet.split() | first }} --dport {{ quiet.split() | last }} -j {{ item.chain }}-skip-to-policy-input
+{% endfor %}
+{% if item.chain == 'ufw' %}
+-A ufw-after-input -m addrtype --dst-type BROADCAST -j ufw-skip-to-policy-input
+{% endif %}
+
+# Traffic to and from containers never passes the rules that "ufw status" shows. Docker
+# sends it through this chain first, and leaves the chain alone when it restarts.
+:DOCKER-USER - [0:0]
+-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+
+# From a container. Docker itself keeps the networks of different apps apart.
+-A DOCKER-USER -i br-+ -o br-+ -j RETURN
+{% for bridge in ['br-+', 'docker0'] %}
+{% for network in __firewall_private_networks | select('search', item.is_own) %}
+-A DOCKER-USER -i {{ bridge }} -d {{ network }} -j DROP
+{% endfor %}
+-A DOCKER-USER -i {{ bridge }} -j RETURN
+{% endfor %}
+
+# From outside. --ctorigdstport is the public port; --dport would be the container's own.
+{% for network in firewall_web_sources | select('search', item.is_own) %}
+{% for port in [80, 443] %}
+-A DOCKER-USER -s {{ network }} -p tcp -m conntrack --ctorigdstport {{ port }} -j RETURN
+{% endfor %}
+{% endfor %}
+-A DOCKER-USER -j DROP
+
+COMMIT

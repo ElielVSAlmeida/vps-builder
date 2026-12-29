@@ -1,0 +1,29 @@
+# See README.md in the folder above for what each setting means.
+image: docker.io/library/postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+port: 5432
+user: 999
+data: /var/lib/postgresql
+scratch: [/tmp, /var/run/postgresql]
+# Its default of 128 MB for shared buffers would fill a small container on its own.
+command: [postgres, -c, "shared_buffers={{ (adaptor_memory_bytes / 4) | int }}B"]
+shared_memory: "{{ (adaptor_memory_bytes / 4) | int }}" # for large queries; Docker gives 64 MB
+environment:
+  POSTGRES_USER: app
+  POSTGRES_DB: app
+  POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+# Over the network, because while the image creates the database, a temporary server
+# answers without it, and stops again a moment later.
+ready: [pg_isready, --quiet, --host=127.0.0.1, --username=app]
+login: PGPASSWORD="$PASSWORD" psql --host=postgres --username=app --command='SELECT 1'
+least_memory: 128m
+processes: 200
+stop_seconds: 60 # it writes everything to disk first
+
+# The image sets the password only when it creates the database. Logins from inside the
+# container need none, so this works whatever the old one was.
+change_password:
+  - sh
+  - -c
+  - >-
+    echo "ALTER USER app PASSWORD :'new'" | psql --quiet --username=app
+    --set=ON_ERROR_STOP=1 --set=new="$(cat /run/secrets/postgres_password)"

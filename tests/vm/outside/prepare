@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Runs once on the machine outside, as root. tests/vm/start sends it with the other files.
+set -euo pipefail
+
+cd /etc/internet
+mv caddy /usr/local/bin/
+mv internet.service /etc/systemd/system/
+chmod 0644 ca.crt
+
+# Visitors from here trust the authority, like every computer trusts Let's Encrypt.
+cp ca.crt /usr/local/share/ca-certificates/internet.crt
+update-ca-certificates --fresh >/dev/null
+
+# blog and shop are behind Cloudflare, which this machine plays. direct is not.
+cat >>/etc/hosts <<'HOSTS'
+127.0.0.1 blog.example.com shop.example.com
+192.0.2.10 direct.example.com
+HOSTS
+
+# Cloudflare gets addresses of its own. IPv6 must not pick this one for other traffic,
+# so it starts as an old address that is only used when asked for.
+shared=$(ip -4 -oneline address show to 192.0.2.20 | awk '{print $2}')
+ip address add 192.0.2.21/24 dev "$shared"
+ip address add 2001:db8::21/64 dev "$shared" preferred_lft 0
+
+systemctl enable --now internet.service

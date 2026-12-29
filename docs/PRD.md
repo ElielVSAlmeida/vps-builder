@@ -120,6 +120,7 @@ Each app is its own Docker Compose project. Caddy joins a separate network for e
 | N5 | In Cloudflare mode, 80/443 accept only this site's Cloudflare traffic | Direct request is refused |
 | N6 | Databases have no public port and no internet access | Connection tests |
 | N7 | Containers cannot reach the provider's metadata address (`169.254.169.254`) | Request from a container |
+| N8 | Containers cannot reach the operator's devices through WireGuard, or any other private address outside Docker | Request from a container to a device in the tunnel |
 
 ### Server
 
@@ -156,6 +157,7 @@ Each app is its own Docker Compose project. Caddy joins a separate network for e
 | S7 | The tool repo is always safe to make public: no secrets (even encrypted), server addresses, domains, or personal emails, in files or commit details | A planted fake secret is blocked before the commit |
 | S8 | CI scans the tool repo's full history on every change, and its logs never print server details or secrets | Test with a planted value |
 | S9 | Examples and tests use only made-up values, with keys generated during the test | Review and secret scan |
+| S10 | App images stay private; the server's login for them can only read images (D12), and only root on the server can read that login | File rights; ask GitHub what the token may do; download from a private test registry |
 
 S7 blocks a secret before the commit because once it is in the history, deleting the file does not remove it. S8 covers CI logs because GitHub makes them visible to everyone when a repo goes public [13].
 
@@ -182,7 +184,7 @@ S7 blocks a secret before the commit because once it is in the history, deleting
 
 **Later phase:** staging, manual approval and zero-downtime deploys. Approval should work by promoting a release, because GitHub offers required reviewers on private repos only with Enterprise [7].
 
-**The tool's own CI** runs each change on a fresh Ubuntu 26.04 virtual machine: install, `verify`, then a second run that must report no changes. It reports failures but cannot block a merge, because GitHub Free has no protected branches on private repos [17]. The owner accepted this.
+**The tool's own CI** runs each change on a fresh Ubuntu 26.04 virtual machine: install, `verify`, then a second run that must report no changes. This happens on pull requests and when started by hand; a push to `main` repeats only the quick checks, because the server tests take about an hour and already ran before the merge. It reports failures but cannot block a merge, because GitHub Free has no protected branches on private repos [17]. The owner accepted this.
 
 ## 8. Monitoring and logs
 

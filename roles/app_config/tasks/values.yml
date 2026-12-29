@@ -1,0 +1,43 @@
+- name: Refuse values that cannot work or are not safe (C3, C4, R1)
+  ansible.builtin.assert:
+    that: item.value | string is match(__app_config_rules[item.rule].pattern)
+    fail_msg: >-
+      App '{{ __app_config_app.name }}' has {{ item.setting }}: {{ item.value }}.
+      Expected {{ __app_config_rules[item.rule].expected }}.
+    quiet: true
+  loop: "{{ __app_config_values }}"
+  loop_control:
+    label: "{{ item.setting }}"
+
+- name: Refuse a folder, secret or container name that is used twice (C4)
+  ansible.builtin.assert:
+    that: item.value | length == item.value | unique | length
+    fail_msg: >-
+      App '{{ __app_config_app.name }}' uses the same name twice in {{ item.key }}:
+      {{ item.value | sort | join(', ') }}.
+    quiet: true
+  loop: "{{ __app_config_must_differ | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Refuse a database with too little memory to start (R1)
+  ansible.builtin.assert:
+    that: __app_config_given >= __app_config_least
+    fail_msg: >-
+      App '{{ __app_config_app.name }}' has needs.{{ item.key }}.memory: {{ item.value.memory }}.
+      It does not work with less than {{ __app_config_least }}m.
+    quiet: true
+  vars:
+    __app_config_adaptor: "{{ lookup('ansible.builtin.file', __app_config_adaptor_folder ~ item.key ~ '/adaptor.yml') | from_yaml }}"
+    __app_config_least: "{{ __app_config_adaptor.least_memory | regex_replace('m$', '') | int }}"
+    __app_config_given: >-
+      {{ (item.value.memory[:-1] | int) * (1024 if item.value.memory[-1] == 'g' else 1) }}
+  loop: "{{ __app_config_app.needs | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Read the values of its secrets (S2)
+  ansible.builtin.include_tasks:
+    file: secrets.yml
+    apply: {tags: [always]}
+  when: __app_config_secret_names | length > 0 or __app_config_secret_file in __app_config_files

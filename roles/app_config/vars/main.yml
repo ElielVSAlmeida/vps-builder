@@ -1,0 +1,156 @@
+__app_config_file_name: '^[a-z][a-z0-9-]{0,29}(\.sops)?\.yml$'
+
+# Each folder in here is one adaptor. This is the only list of them.
+__app_config_adaptor_folder: "{{ role_path }}/../apps/adaptors/"
+__app_config_adaptors: >-
+  {{ lookup('community.general.filetree', __app_config_adaptor_folder, wantlist=True)
+     | map(attribute='path') | select('match', '^[^/]+/adaptor\.yml$') | map('dirname') }}
+
+# The names an app file may use. docs/app-guide.md explains them.
+__app_config_app_spec:
+  image: {type: str, required: true}
+  domains: {type: list, elements: str, required: true}
+  port: {type: int, required: true}
+  health: {type: str, required: true}
+  user: {type: int, required: true}
+  memory: {type: str, required: true}
+  cpus: {type: float, required: true}
+  processes: {type: int, required: true}
+  command: {type: list, elements: str}
+  writable: {type: list, elements: str}
+  scratch: {type: list, elements: str}
+  environment: {type: dict}
+  secrets: {type: list, elements: str}
+  needs: {type: dict}
+  workers: {type: dict}
+  upload_limit: {type: str}
+  response_timeout: {type: str}
+__app_config_worker_spec:
+  command: {type: list, elements: str, required: true}
+  memory: {type: str, required: true}
+  cpus: {type: float, required: true}
+  processes: {type: int, required: true}
+__app_config_need_spec:
+  memory: {type: str, required: true}
+  cpus: {type: float}
+__app_config_not_a_text: [domains, command, writable, scratch, secrets, environment, needs, workers]
+
+# Used when an app file leaves them out.
+__app_config_optional:
+  command: []
+  writable: []
+  scratch: []
+  environment: {}
+  secrets: []
+  needs: {}
+  workers: {}
+  upload_limit: 10MB
+  response_timeout: 60s
+
+# Workers and databases of the app that is being checked, with the spec for each.
+__app_config_parts: >-
+  {%- set parts = [] -%}
+  {%- for name, settings in (__app_config_app.settings.workers | default({})).items() -%}
+  {%- set _ = parts.append({'name': __app_config_app.name ~ '.workers.' ~ name,
+                            'settings': settings, 'spec': __app_config_worker_spec}) -%}
+  {%- endfor -%}
+  {%- for name, settings in (__app_config_app.settings.needs | default({})).items() -%}
+  {%- set _ = parts.append({'name': __app_config_app.name ~ '.needs.' ~ name,
+                            'settings': settings, 'spec': __app_config_need_spec}) -%}
+  {%- endfor -%}
+  {{ parts }}
+
+__app_config_up_to_65535: >-
+  ^([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$
+__app_config_rules:
+  image:
+    pattern: '^[a-z0-9][^\s@]*@sha256:[0-9a-f]{64}$'
+    expected: an image with its digest, such as ghcr.io/example/blog@sha256:4f1b..., because a tag can be moved
+  domain:
+    pattern: '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$'
+    expected: a domain in small letters, such as blog.example.com
+  port:
+    pattern: "{{ __app_config_up_to_65535 }}"
+    expected: a number from 1 to 65535
+  health:
+    pattern: '^/[^\s"{}]*$'
+    expected: a path that starts with a slash, such as /healthz
+  user:
+    pattern: "{{ __app_config_up_to_65535 }}"
+    expected: the number of a user that is not root, from 1 to 65535
+  memory:
+    pattern: '^([1-9][0-9]+m|[1-9][0-9]*g)$'
+    expected: an amount such as 256m or 1g
+  cpus:
+    pattern: '^(0?\.0*[1-9][0-9]*|[1-9][0-9]*(\.[0-9]+)?)$'
+    expected: how many processors it may use, such as 0.5
+  processes:
+    pattern: '^[1-9][0-9]*$'
+    expected: how many processes and threads it may have, such as 100
+  folder:
+    pattern: '^(/(?!\.{1,2}(/|$))[A-Za-z0-9._-]+)+$'
+    expected: a full path without spaces or dots as folders, such as /data
+  secret:
+    pattern: '^[a-z][a-z0-9_]*$'
+    expected: a name in small letters, digits and underscores, such as mail_password
+  variable:
+    pattern: '^[A-Za-z_][A-Za-z0-9_]*$'
+    expected: a name with only letters, digits and underscores, such as LOG_LEVEL
+  worker:
+    pattern: '^(?!web$)[a-z][a-z0-9-]*$'
+    expected: a name in small letters, digits and dashes, other than web, which is the app itself
+  upload_limit:
+    pattern: '^[1-9][0-9]*(KB|MB|GB)$'
+    expected: a size such as 10MB
+  response_timeout:
+    pattern: '^[1-9][0-9]*[sm]$'
+    expected: a time such as 30s or 5m
+
+# Every value of the app that is being checked, with the rule it must follow.
+__app_config_values: >-
+  {%- set app = __app_config_app -%}
+  {%- set values = [] -%}
+  {%- for name in ['image', 'port', 'health', 'user', 'memory', 'cpus', 'processes',
+                   'upload_limit', 'response_timeout'] -%}
+  {%- set _ = values.append({'setting': name, 'value': app[name], 'rule': name}) -%}
+  {%- endfor -%}
+  {%- for setting, rule, listed in [('domains', 'domain', app.domains), ('writable', 'folder', app.writable),
+                                    ('scratch', 'folder', app.scratch), ('secrets', 'secret', app.secrets),
+                                    ('environment', 'variable', app.environment), ('workers', 'worker', app.workers)] -%}
+  {%- for value in listed -%}
+  {%- set _ = values.append({'setting': setting, 'value': value, 'rule': rule}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {%- for kind in ['workers', 'needs'] -%}
+  {%- for part, settings in app[kind].items() -%}
+  {%- for name, value in settings.items() if name in ['memory', 'cpus', 'processes'] -%}
+  {%- set _ = values.append({'setting': kind ~ '.' ~ part ~ '.' ~ name, 'value': value, 'rule': name}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ values }}
+
+__app_config_must_differ:
+  writable and scratch: "{{ __app_config_app.writable + __app_config_app.scratch }}"
+  secrets and database passwords: "{{ __app_config_secret_names }}"
+  workers and needs: "{{ __app_config_app.workers | list + __app_config_app.needs | list }}"
+
+__app_config_domains: "{{ app_config_apps | map(attribute='domains') | flatten }}"
+
+# Of every app, database and worker together, in MB (R2).
+__app_config_memory_limits: >-
+  {%- set limits = [] -%}
+  {%- for app in app_config_apps -%}
+  {%- for part in [app] + app.workers.values() | list + app.needs.values() | list -%}
+  {%- set _ = limits.append((part.memory[:-1] | int) * (1024 if part.memory[-1] == 'g' else 1)) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ limits }}
+
+__app_config_secret_file: "{{ app_config_folder }}/{{ __app_config_app.name }}.sops.yml"
+__app_config_secret_names: >-
+  {{ __app_config_app.secrets + __app_config_app.needs | map('regex_replace', '$', '_password') | list }}
+# Names only. An empty value counts as missing.
+__app_config_filled_in: >-
+  {{ app_config_secrets[__app_config_app.name] | dict2items
+     | rejectattr('value', 'in', ['', none]) | map(attribute='key') }}

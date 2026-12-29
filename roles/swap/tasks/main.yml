@@ -1,0 +1,24 @@
+- name: Create the swap file
+  # No module makes one. The name changes last, so a file with this name is complete.
+  ansible.builtin.shell: >-
+    umask 077 && fallocate --length {{ swap_size | quote }} /swapfile.new
+    && mkswap /swapfile.new && mv /swapfile.new /swapfile
+  args:
+    creates: /swapfile
+
+- name: Install its unit
+  ansible.builtin.template:
+    src: swapfile.swap.j2
+    dest: /etc/systemd/system/swapfile.swap
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Use it now and at boot
+  ansible.builtin.systemd_service:
+    name: swapfile.swap
+    daemon_reload: true
+    state: started
+    enabled: true
+  # A preview did not write the unit.
+  ignore_errors: "{{ ansible_check_mode }}"

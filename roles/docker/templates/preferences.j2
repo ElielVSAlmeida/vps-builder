@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+# Nothing from Docker's source, except the versions below.
+Package: *
+Pin: origin download.docker.com
+Pin-Priority: -1
+{% for package, version in __docker_packages.items() %}
+
+Package: {{ package }}
+Pin: version {{ version }}
+Pin-Priority: 990
+{% endfor %}

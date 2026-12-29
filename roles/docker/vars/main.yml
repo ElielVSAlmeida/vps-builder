@@ -1,0 +1,7 @@
+# Upgrades install by themselves at night, but never a new major version (H2). Version 30
+# may drop the image storage that user separation needs: moby/moby#47377.
+__docker_packages:
+  docker-ce: "5:29.*"
+  docker-ce-cli: "5:29.*"
+  containerd.io: "2.*"
+  docker-compose-plugin: "5.*"

@@ -1,0 +1,23 @@
+- name: See whether the firewall is on
+  ansible.builtin.command: ufw status
+  changed_when: false
+  # ufw may not be installed yet in a preview.
+  failed_when: false
+  check_mode: false
+  register: __firewall_status
+
+- name: Write the rules for containers (N4, N5, N7, N8)
+  ansible.builtin.template:
+    src: after.rules.j2
+    dest: /etc/ufw/{{ item.file }}
+    owner: root
+    group: root
+    mode: "0640"
+    # The test needs the chains that ufw makes when it starts.
+    validate: >-
+      {{ item.program ~ ' --test --noflush %s'
+         if 'Status: active' in __firewall_status.stdout | default('') else omit }}
+  loop: "{{ __firewall_families }}"
+  loop_control:
+    label: "{{ item.file }}"
+  register: __firewall_container_rules

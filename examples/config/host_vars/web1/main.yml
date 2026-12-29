@@ -4,3 +4,10 @@ time_zone: Etc/UTC
 
 # The server's address inside the tunnel.
 wireguard_address: 10.90.0.1
+
+# cloudflare: only visitors that come through your own Cloudflare account get in (N5).
+# direct: everyone gets in, and nothing stands between the server and an attack.
+web_mode: cloudflare
+
+# Needed for the first app in cloudflare mode. docs/setup.md tells how to make it.
+cloudflare_client_ca: CLOUDFLARE_CLIENT_CA

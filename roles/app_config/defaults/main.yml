@@ -1,0 +1,3 @@
+app_config_folder: "{{ inventory_dir }}/apps/{{ inventory_hostname }}"
+app_config_web_mode: "{{ web_mode }}"
+app_config_cloudflare_client_ca: "{{ cloudflare_client_ca | default('') }}"

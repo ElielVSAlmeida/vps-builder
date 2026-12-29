@@ -1,0 +1,270 @@
+"""C4: a mistake in an app file stops bin/apply before it connects to any server.
+
+So these need no test machine. The address in the config belongs to nobody.
+"""
+
+import os
+import shutil
+import subprocess
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from secrets import token_hex
+from typing import Any
+
+import make_certificates
+import pytest
+import yaml
+from conftest import PROJECT
+
+import make_config
+
+BLOG = "apps/web1/blog.yml"
+SHOP = "apps/web1/shop.yml"
+SECRETS = "apps/web1/blog.sops.yml"
+SERVER = "host_vars/web1/main.yml"
+CONNECTED = "TASK [connection : "
+TOO_SHORT = token_hex(8)
+WRONG_KIND = "github_pat_" + token_hex(20)
+
+type Settings = dict[str, Any]
+type Change = Callable[[Settings], Any]
+
+
+@dataclass(frozen=True)
+class Mistake:
+    """One wrong value in the file of a working config, and what the message must name."""
+
+    file: str
+    change: Change
+    named: tuple[str, ...]
+
+
+def login(registry: str = "ghcr.io", token: str = "ghp_" + token_hex(18)) -> Settings:
+    return {"registry": registry, "user": "image-reader", "token": token}
+
+
+def expired_certificate() -> str:
+    return make_certificates.authority("expired", days=1).pem
+
+
+MISTAKES = {
+    "C3_privileged": Mistake(
+        SHOP, lambda app: app.update(privileged=True), ("shop.privileged", "image")
+    ),
+    "C2_docker_socket": Mistake(
+        SHOP,
+        lambda app: app.update(volumes=["/var/run/docker.sock:/s"]),
+        ("shop.volumes",),
+    ),
+    "C3_root": Mistake(SHOP, lambda app: app.update(user=0), ("'shop'", "user: 0")),
+    "C4_tag_only": Mistake(
+        SHOP, lambda app: app.update(image="shop:latest"), ("'shop'", "shop:latest")
+    ),
+    "R1_no_limit": Mistake(SHOP, lambda app: app.pop("memory"), ("shop", "memory")),
+    "R1_unit": Mistake(
+        SHOP, lambda app: app.update(memory="64 MB"), ("'shop'", "memory: 64 MB")
+    ),
+    "R1_no_unit": Mistake(
+        SHOP, lambda app: app.update(memory=256), ("'shop'", "memory: 256")
+    ),
+    "R1_no_cpu": Mistake(SHOP, lambda app: app.update(cpus=0), ("'shop'", "cpus: 0")),
+    "C4_port": Mistake(SHOP, lambda app: app.update(port=70000), ("port: 70000",)),
+    "C4_domain": Mistake(
+        SHOP,
+        lambda app: app.update(domains=["https://shop.example.com"]),
+        ("domains: https://shop.example.com",),
+    ),
+    "C4_text_for_list": Mistake(
+        SHOP, lambda app: app.update(command="node app.js"), ("command: node app.js",)
+    ),
+    "C4_folder": Mistake(
+        SHOP, lambda app: app.update(writable=["/data/../etc"]), ("/data/../etc",)
+    ),
+    "C4_same_folder": Mistake(
+        BLOG, lambda app: app.update(scratch=["/data"]), ("'blog'", "/data, /data")
+    ),
+    "W1_same_domain": Mistake(
+        SHOP,
+        lambda app: app.update(domains=["blog.example.com"]),
+        ("blog.example.com, blog.example.com",),
+    ),
+    "C4_no_adaptor": Mistake(
+        BLOG,
+        lambda app: app["needs"].update(oracle={"memory": "1g"}),
+        ("'blog'", "'oracle'", "clickhouse, postgres, redis"),
+    ),
+    "R1_database_too_small": Mistake(
+        BLOG,
+        lambda app: app["needs"].update(clickhouse={"memory": "128m"}),
+        ("'blog'", "needs.clickhouse.memory: 128m", "512m"),
+    ),
+    "C4_database_setting": Mistake(
+        BLOG,
+        lambda app: app["needs"]["redis"].update(image="mine"),
+        ("blog.needs.redis.image",),
+    ),
+    "C4_worker_setting": Mistake(
+        BLOG,
+        lambda app: app["workers"]["mailer"].update(user=0),
+        ("blog.workers.mailer.user",),
+    ),
+    "R1_worker_without_limit": Mistake(
+        BLOG,
+        lambda app: app["workers"]["mailer"].pop("memory"),
+        ("blog.workers.mailer", "memory"),
+    ),
+    "C4_worker_named_like_database": Mistake(
+        BLOG,
+        lambda app: app["workers"].update(redis=app["workers"]["mailer"]),
+        ("'blog'", "redis, redis"),
+    ),
+    "S2_secret_without_value": Mistake(
+        BLOG,
+        lambda app: app["secrets"].append("api_key"),
+        ("'blog'", "api_key"),
+    ),
+    "S2_empty_value": Mistake(
+        SECRETS, lambda values: values.update(mail_password=""), ("mail_password",)
+    ),
+    "S2_value_nobody_uses": Mistake(
+        SECRETS, lambda values: values.update(old_password="x"), ("old_password",)
+    ),
+    "S2_weak_password": Mistake(
+        SECRETS,
+        lambda values: values.update(redis_password=TOO_SHORT),
+        ("redis_password", "openssl rand -hex 24"),
+    ),
+    "N5_no_certificate": Mistake(
+        SERVER,
+        lambda server: server.update(cloudflare_client_ca="CLOUDFLARE_CLIENT_CA"),
+        ("web_mode is cloudflare", "CLOUDFLARE_CLIENT_CA"),
+    ),
+    "N5_expired_certificate": Mistake(
+        SERVER,
+        lambda server: server.update(cloudflare_client_ca=expired_certificate()),
+        ("cloudflare_client_ca expired",),
+    ),
+    "D8_unknown_mode": Mistake(
+        SERVER, lambda server: server.update(web_mode="open"), ("open", "direct")
+    ),
+    "S10_not_a_name": Mistake(
+        SERVER,
+        lambda server: server.update(registry_logins=[login("https://ghcr.io")]),
+        ("registry_logins", "'https://ghcr.io'"),
+    ),
+    "S10_two_logins": Mistake(
+        SERVER,
+        lambda server: server.update(registry_logins=[login(), login()]),
+        ("registry_logins", "ghcr.io, ghcr.io"),
+    ),
+    "S10_example_left_in": Mistake(
+        SERVER,
+        lambda server: server.update(registry_logins=[login(token="TOKEN")]),
+        ("token for ghcr.io",),
+    ),
+    "S10_token_that_github_refuses": Mistake(
+        SERVER,
+        lambda server: server.update(registry_logins=[login(token=WRONG_KIND)]),
+        ("token for ghcr.io", "classic"),
+    ),
+}
+
+
+@dataclass(frozen=True)
+class ConfigRepo:
+    """Copies of one working config, each with a mistake of its own."""
+
+    folder: Path
+
+    def _run(self, *command: str) -> subprocess.CompletedProcess[str]:
+        env = {
+            **os.environ,
+            "PATH": f"{PROJECT / '.tools'}:{os.environ['PATH']}",
+            "SOPS_AGE_KEY_FILE": str(self.folder / "age.txt"),
+            "ANSIBLE_BECOME_PASSWORD_FILE": str(self.folder / "sudo-password"),
+            "ANSIBLE_NOCOLOR": "1",
+        }
+        return subprocess.run(
+            command, cwd=PROJECT, env=env, capture_output=True, text=True
+        )
+
+    def copy(self, name: str) -> Path:
+        copied = self.folder / name
+        shutil.copytree(self.folder / "config", copied)
+        return copied
+
+    def change(self, config: Path, file: str, change: Change) -> None:
+        path, sops = config / file, ["sops", "--config", str(config / ".sops.yaml")]
+        encrypted = file.endswith(".sops.yml")
+        if encrypted:
+            self._run(*sops, "decrypt", "--in-place", str(path)).check_returncode()
+        values = yaml.safe_load(path.read_text())
+        change(values)
+        path.write_text(yaml.safe_dump(values, sort_keys=False))
+        if encrypted:
+            self._run(*sops, "encrypt", "--in-place", str(path)).check_returncode()
+
+    def apply(self, config: Path) -> str:
+        """Run bin/apply, expect it to stop before connecting, and return what it said."""
+        result = self._run("bin/apply", str(config), "--timeout", "1")
+        assert result.returncode != 0
+        return " ".join((result.stdout + result.stderr).split())
+
+    def try_mistake(self, name: str) -> str:
+        config = self.copy(name)
+        self.change(config, MISTAKES[name].file, MISTAKES[name].change)
+        return self.apply(config)
+
+
+@pytest.fixture(scope="module")
+def repo(tmp_path_factory: pytest.TempPathFactory) -> ConfigRepo:
+    folder = tmp_path_factory.mktemp("config-repo")
+    make_config.build(folder)
+    return ConfigRepo(folder)
+
+
+@pytest.fixture(scope="module")
+def answers(repo: ConfigRepo) -> dict[str, str]:
+    """Every run spends a few seconds starting Ansible, so do several at once."""
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return dict(zip(MISTAKES, pool.map(repo.try_mistake, MISTAKES), strict=True))
+
+
+@pytest.mark.parametrize("name", MISTAKES)
+def test_C4_mistake_in_an_app_file_is_refused(
+    answers: dict[str, str], name: str
+) -> None:
+    for text in MISTAKES[name].named:
+        assert text in answers[name], f"the message must name {text!r}"
+    assert CONNECTED not in answers[name], "it was refused too late"
+
+
+def test_S2_a_weak_password_is_not_printed(answers: dict[str, str]) -> None:
+    assert TOO_SHORT not in answers["S2_weak_password"]
+
+
+def test_S10_a_wrong_token_is_not_printed(answers: dict[str, str]) -> None:
+    assert WRONG_KIND not in answers["S10_token_that_github_refuses"]
+
+
+def test_C4_the_config_without_a_mistake_is_accepted(repo: ConfigRepo) -> None:
+    """Otherwise every test above could pass for the wrong reason."""
+    assert CONNECTED in repo.apply(repo.copy("correct"))
+
+
+def test_C4_a_file_with_another_ending_is_refused(repo: ConfigRepo) -> None:
+    config = repo.copy("ending")
+    (config / SHOP).rename(config / "apps/web1/shop.yaml")
+    answer = repo.apply(config)
+    assert "shop.yaml" in answer
+    assert CONNECTED not in answer
+
+
+def test_S1_values_that_are_not_encrypted_are_refused(repo: ConfigRepo) -> None:
+    config = repo.copy("not-encrypted")
+    (config / SECRETS).write_text("mail_password: visible-to-everyone\n")
+    answer = repo.apply(config)
+    assert "blog.sops.yml is not encrypted" in answer
+    assert "visible-to-everyone" not in answer

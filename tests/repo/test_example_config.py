@@ -1,6 +1,5 @@
-"""S9: people copy examples/config, so it must have the settings the tests prove."""
+"""S9: people copy these examples, so they must have the settings the tests prove."""
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -9,8 +8,14 @@ from conftest import PROJECT
 
 import make_config
 
-EXAMPLE = PROJECT / "examples" / "config"
-ONLY_FOR_THE_TEST_MACHINES = {"ansible_ssh_common_args"}
+EXAMPLE_CONFIG = PROJECT / "examples" / "config"
+EXAMPLE_APP = PROJECT / "examples" / "app" / "deploy"
+ONLY_FOR_THE_TEST_MACHINES = {
+    "ansible_ssh_common_args",
+    "cloudflare_addresses",
+    "web_acme_directory",
+    "web_acme_root",
+}
 
 
 def names_in(value: Any) -> Any:
@@ -22,27 +27,50 @@ def names_in(value: Any) -> Any:
     kept = {name: names_in(item) for name, item in value.items()}
     if "people_password_hashes" in kept:
         kept["people_password_hashes"] = ""
+    if "environment" in kept:
+        kept["environment"] = ""
     return {k: v for k, v in kept.items() if k not in ONLY_FOR_THE_TEST_MACHINES}
 
 
 @pytest.fixture(scope="module")
 def tested(tmp_path_factory: pytest.TempPathFactory) -> dict[str, make_config.Settings]:
     bench = tmp_path_factory.mktemp("bench")
-    return make_config.settings(bench, make_config.new_wireguard_key(), "test")
+    key = make_config.new_wireguard_key()
+    return make_config.settings(bench, key, "test", "test authority")
 
 
 def test_S9_example_has_the_same_files(tested: dict[str, make_config.Settings]) -> None:
+    """A new config repo starts without apps. The guide tells how to add one."""
     example = {
-        str(file.relative_to(EXAMPLE))
-        for file in EXAMPLE.rglob("*.yml")
+        str(file.relative_to(EXAMPLE_CONFIG))
+        for file in EXAMPLE_CONFIG.rglob("*.yml")
         if ".github" not in file.parts
     }
-    assert example == set(tested)
+    assert example == {file for file in tested if not file.startswith("apps/")}
 
 
 def test_S9_example_has_the_same_settings(
     tested: dict[str, make_config.Settings],
 ) -> None:
     for file, settings in tested.items():
-        example = yaml.safe_load((EXAMPLE / Path(file)).read_text())
+        if file.startswith("apps/"):
+            continue
+        example = yaml.safe_load((EXAMPLE_CONFIG / file).read_text())
         assert names_in(example) == names_in(settings), file
+
+
+def test_S9_example_app_uses_settings_that_are_tested(
+    tested: dict[str, make_config.Settings],
+) -> None:
+    """The test app uses every adaptor there is, and the example may show only some."""
+    example = yaml.safe_load((EXAMPLE_APP / "blog.yml").read_text())
+    blog = tested["apps/web1/blog.yml"]
+    assert example.pop("needs").keys() <= blog["needs"].keys()
+    assert names_in(example) == names_in({k: blog[k] for k in blog if k != "needs"})
+
+
+def test_S9_example_app_has_a_place_for_each_secret() -> None:
+    example = yaml.safe_load((EXAMPLE_APP / "blog.yml").read_text())
+    values = yaml.safe_load((EXAMPLE_APP / "blog.sops.yml").read_text())
+    passwords = {f"{need}_password" for need in example["needs"]}
+    assert values.keys() == {*example["secrets"], *passwords}

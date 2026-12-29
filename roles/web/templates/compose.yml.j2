@@ -1,0 +1,39 @@
+{{ ansible_managed | comment }}
+name: web
+
+services:
+  caddy:
+    image: {{ web_image }}
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE] # the program in the image does not start without it
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 1
+    pids_limit: 200
+    restart: unless-stopped
+    tmpfs:
+      - "/config:mode=0700,uid=1000,gid=1000" # its control socket, for "caddy reload"
+      - "/tmp:mode=1777"
+    volumes:
+      # Folders, because a mounted file would stay the old one after a change.
+      - {type: bind, source: ./config, target: /etc/caddy, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: ./data, target: /data, bind: {create_host_path: false}}
+    # The only public ports of all containers. The firewall decides who reaches them (N5).
+    ports:
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+      - "[::]:80:80"
+      - "[::]:443:443"
+    networks:
+      - front
+{% for app in web_apps %}
+      - app-{{ app.name }}
+{% endfor %}
+
+networks:
+  front: {enable_ipv6: true} # otherwise IPv6 visitors all seem to be Docker itself
+{% for app in web_apps %}
+  app-{{ app.name }}: {external: true, name: app-{{ app.name }}_edge}
+{% endfor %}

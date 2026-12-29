@@ -1,0 +1,21 @@
+argument_specs:
+  main:
+    short_description: Reads the app files of a server and refuses mistakes, before connecting (C4)
+    description:
+      - Sets app_config_apps, a list of app files with every optional setting filled in.
+      - Sets app_config_secrets, the values of each app's secrets by app name.
+      - Sets app_config_memory_mb, the sum of every memory limit (R2).
+    options:
+      app_config_folder:
+        type: path
+        required: true
+        description: Folder with one APP.yml per app, and APP.sops.yml for its secrets.
+      app_config_web_mode:
+        type: str
+        required: true
+        choices: [cloudflare, direct]
+        description: Who may reach the websites (D8).
+      app_config_cloudflare_client_ca:
+        type: str
+        required: true
+        description: Certificate that signed the one in the owner's Cloudflare zone (N5), or empty.

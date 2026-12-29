@@ -1,0 +1,9 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Swap file for short spikes in memory use
+
+[Swap]
+What=/swapfile
+
+[Install]
+WantedBy=swap.target

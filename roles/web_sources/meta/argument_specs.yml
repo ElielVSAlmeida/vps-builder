@@ -1,0 +1,16 @@
+argument_specs:
+  main:
+    short_description: Finds out from which addresses visitors may come (N5, D8)
+    description:
+      - Sets web_sources_allowed, a list of networks. The firewall and the web server use it.
+    options:
+      web_sources_mode:
+        type: str
+        required: true
+        choices: [cloudflare, direct]
+        description: Only through Cloudflare, or from everywhere.
+      web_sources_cloudflare:
+        type: list
+        elements: str
+        required: true
+        description: Cloudflare's networks. If empty, Cloudflare is asked for them on every run.

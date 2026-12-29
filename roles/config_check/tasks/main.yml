@@ -55,6 +55,28 @@
     quiet: true
   loop: "{{ people | map(attribute='name') }}"
 
+- name: Require one login per registry, with its plain name (S10)
+  ansible.builtin.assert:
+    that:
+      - __config_check_registries | reject('match', __config_check_registry) | length == 0
+      - __config_check_registries | length == __config_check_registries | unique | length
+    fail_msg: >-
+      registry_logins is for '{{ __config_check_registries | join(', ') }}'. Expected each registry
+      once, by its name as in an image, such as ghcr.io.
+    quiet: true
+
+# Never print the value, also when it is wrong. A failed loop prints its item, so it goes
+# over the names only.
+- name: Refuse tokens that are not one, such as the examples (S10)
+  ansible.builtin.assert:
+    that: __config_check_tokens[item] is match(__config_check_github_token if item == 'ghcr.io' else __config_check_token)
+    fail_msg: >-
+      The token for {{ item }} is not one, or a part is missing. Expected
+      {{ 'a classic token of GitHub, which starts with ghp_. The newer kind does not work for images'
+         if item == 'ghcr.io' else 'at least 20 characters without spaces' }}.
+    quiet: true
+  loop: "{{ __config_check_registries }}"
+
 - name: Refuse a person named like the provider's account, which gets deleted (A5)
   ansible.builtin.assert:
     that: provider_user not in people | map(attribute='name')

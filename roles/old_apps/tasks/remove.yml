@@ -1,0 +1,13 @@
+- name: Remove its containers and networks
+  community.docker.docker_compose_v2:
+    project_src: "{{ __old_apps_folder }}"
+    state: absent
+    remove_orphans: true
+
+# Its description goes last: a run that stops halfway finds the app again. The folder
+# "data" stays until someone deletes it by hand.
+- name: Remove its secrets and description (S2)
+  ansible.builtin.file:
+    path: "{{ __old_apps_folder }}/{{ item }}"
+    state: absent
+  loop: [secrets, adaptors, compose.yml]

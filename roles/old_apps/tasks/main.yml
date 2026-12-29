@@ -1,0 +1,16 @@
+- name: Look for apps on the server
+  ansible.builtin.find:
+    paths: /srv/apps
+    patterns: compose.yml
+    recurse: true
+    depth: 2
+  register: __old_apps_found
+
+- name: Stop those that are no longer in the config
+  ansible.builtin.include_tasks:
+    file: remove.yml
+    apply: {tags: [apps]}
+  loop: "{{ __old_apps_found.files | map(attribute='path') | map('dirname') | sort }}"
+  when: __old_apps_folder | basename not in old_apps_current
+  loop_control:
+    loop_var: __old_apps_folder

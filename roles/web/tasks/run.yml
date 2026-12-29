@@ -1,0 +1,79 @@
+- name: Create its folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "0700"
+  loop:
+    - {path: /srv/caddy, owner: 0}
+    - {path: /srv/caddy/config, owner: "{{ web_user_offset + 1000 }}"}
+    - {path: /srv/caddy/data, owner: "{{ web_user_offset + 1000 }}"}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Write the certificates it trusts (N5)
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: /srv/caddy/config/{{ item.name }}
+    owner: "{{ web_user_offset + 1000 }}"
+    group: "{{ web_user_offset + 1000 }}"
+    mode: "0400"
+  when: item.content | length > 0
+  loop:
+    - {name: cloudflare.pem, content: "{{ web_client_ca }}"}
+    - {name: authority.pem, content: "{{ web_acme_root }}"}
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Describe the websites (W1, W2)
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: /srv/caddy/config/Caddyfile
+    owner: "{{ web_user_offset + 1000 }}"
+    group: "{{ web_user_offset + 1000 }}"
+    mode: "0400"
+
+- name: Describe its container (D7)
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: /srv/caddy/compose.yml
+    owner: root
+    group: root
+    mode: "0600"
+  register: __web_description
+
+# On its own, because a lookup or download that fails once often works a moment later.
+- name: Download its image
+  community.docker.docker_compose_v2_pull:
+    project_src: /srv/caddy
+    policy: missing
+  register: __web_download
+  until: __web_download is succeeded
+  retries: 3
+  delay: 5
+  when: not (ansible_check_mode and __web_description is changed)
+
+- name: Start it
+  community.docker.docker_compose_v2:
+    project_src: /srv/caddy
+    remove_orphans: true
+  when: not (ansible_check_mode and __web_description is changed)
+
+# Every time, so that a run that stopped halfway cannot leave old settings in use. Caddy
+# keeps its connections, and its old settings if the new ones are wrong.
+- name: Load the websites
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - web-caddy-1
+      - caddy
+      - reload
+      - --config=/etc/caddy/Caddyfile
+      - --address=unix//config/admin.sock
+  changed_when: false # writing the file above already counted
+  register: __web_reload
+  until: __web_reload is succeeded
+  retries: 10
+  delay: 1

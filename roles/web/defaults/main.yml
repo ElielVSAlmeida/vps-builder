@@ -1,0 +1,6 @@
+web_apps: "{{ app_config_apps }}"
+web_user_offset: "{{ container_user_offset }}"
+web_allowed: "{{ web_sources_allowed }}"
+web_client_ca: "{{ cloudflare_client_ca | default('') }}"
+web_acme_directory: ""
+web_acme_root: ""

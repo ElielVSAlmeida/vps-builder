@@ -1,0 +1,11 @@
+argument_specs:
+  main:
+    short_description: Stops apps that are no longer in the config, and keeps their data
+    description:
+      - Runs after the web server has left their networks.
+    options:
+      old_apps_current:
+        type: list
+        elements: str
+        required: true
+        description: Names of the apps that stay.

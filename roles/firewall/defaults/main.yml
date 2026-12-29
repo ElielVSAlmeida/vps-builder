@@ -1,2 +1,4 @@
 firewall_wireguard_port: "{{ wireguard_port }}"
 firewall_keep_public_ssh: "{{ not connection_through_tunnel }}"
+firewall_web_sources: "{{ web_sources_allowed }}"
+firewall_reload_anyway: "{{ unfinished_run_happened }}"

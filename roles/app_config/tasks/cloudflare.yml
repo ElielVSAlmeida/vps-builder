@@ -1,0 +1,17 @@
+- name: Require the certificate of the Cloudflare zone (N5)
+  ansible.builtin.assert:
+    that: app_config_cloudflare_client_ca is match('-----BEGIN CERTIFICATE-----')
+    fail_msg: >-
+      web_mode is cloudflare, but cloudflare_client_ca is
+      '{{ app_config_cloudflare_client_ca | truncate(60) }}'. Expected a certificate that starts with
+      -----BEGIN CERTIFICATE-----. docs/setup.md tells how to make it.
+    quiet: true
+
+- name: Refuse one that has expired, because every website would stop working (N5)
+  ansible.builtin.assert:
+    that: not (app_config_cloudflare_client_ca | community.crypto.x509_certificate_info).expired
+    fail_msg: >-
+      cloudflare_client_ca expired on
+      {{ (app_config_cloudflare_client_ca | community.crypto.x509_certificate_info).not_after }}.
+      Make a new one as described in docs/setup.md.
+    quiet: true

@@ -1,0 +1,49 @@
+"""What the app files in the config repo say must be running. Never decrypts anything."""
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+@dataclass(frozen=True)
+class App:
+    """One file such as apps/web1/blog.yml. Example: App.read(file).containers"""
+
+    name: str
+    settings: dict[str, Any]
+
+    @classmethod
+    def read(cls, file: Path) -> "App":
+        return cls(file.stem, yaml.safe_load(file.read_text()))
+
+    @property
+    def domains(self) -> list[str]:
+        return self.settings["domains"]
+
+    @property
+    def main_container(self) -> str:
+        return f"app-{self.name}-web-1"
+
+    @property
+    def databases_by_need(self) -> dict[str, str]:
+        """Example: {"postgres": "app-blog-postgres-1"}"""
+        needs = self.settings.get("needs") or ()
+        return {need: f"app-{self.name}-{need}-1" for need in needs}
+
+    @property
+    def databases(self) -> list[str]:
+        return list(self.databases_by_need.values())
+
+    @property
+    def containers(self) -> set[str]:
+        workers = self.settings.get("workers") or ()
+        own = {f"app-{self.name}-{worker}-1" for worker in workers}
+        return {*own, *self.databases, self.main_container}
+
+
+def read_all(folder: Path) -> list[App]:
+    """Every app of one server. Example: read_all(Path("my-servers/apps/web1"))"""
+    files = [f for f in folder.glob("*.yml") if not f.name.endswith(".sops.yml")]
+    return [App.read(file) for file in sorted(files)]

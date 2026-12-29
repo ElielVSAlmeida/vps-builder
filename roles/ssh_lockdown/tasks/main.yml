@@ -12,7 +12,7 @@
       ansible.builtin.include_role:
         name: connection
         tasks_from: switch_to_tunnel
-        apply: {tags: [access]}
+        apply: {tags: [access, apps]}
 
     - name: Close public SSH
       ansible.builtin.include_tasks: close_public_ssh.yml

@@ -83,7 +83,9 @@ JOURNAL = "/etc/systemd/journald.conf.d/90-vps-builder.conf"
             id="H5_retention",
         ),
         pytest.param(
-            "ufw allow 22/tcp", "test_A1_N1_ipv6_scan_from_outside", id="A1_public_ssh"
+            "ufw allow 22/tcp",
+            "test_A1_N1_N5_ipv6_scan_from_outside",
+            id="A1_public_ssh",
         ),
     ],
 )
@@ -100,6 +102,6 @@ def forget_ipv6(inventory: dict[str, Any]) -> None:
 
 def test_H6_public_address_missing_from_the_config_is_reported(tmp_path: Path) -> None:
     config = bench.config_with(tmp_path, "inventory.yml", forget_ipv6)
-    result = bench.verify("-k", "test_A1_N1_ipv6_scan_from_outside", config=config)
+    result = bench.verify("-k", "test_A1_N1_N5_ipv6_scan_from_outside", config=config)
     assert result.returncode == 1, "verify passed without scanning IPv6"
     assert f"NOT TESTED: the server has {bench.PUBLIC_IPV6}" in result.stdout

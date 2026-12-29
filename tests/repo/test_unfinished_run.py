@@ -14,11 +14,29 @@ def names_it_answers_to(handler: dict[str, Any]) -> set[str]:
 
 
 def test_A4_the_tunnel_restarts_last() -> None:
-    """When its new settings are wrong, no later restart can reach the server."""
+    """When its new settings are wrong, no later restart can reach the server.
+
+    When they are right, it still needs up to 15 seconds, and Ansible gives up after 12.
+    Handlers of all roles run together, also those of roles that come much later.
+    """
     play = yaml.safe_load((PROJECT / "playbooks/site.yml").read_text())[0]
     roles = [entry["role"] for entry in play["roles"]]
-    restarting = [r for r in roles if (ROLES / r / "handlers").exists()]
+    restarting = [role for role in roles if (ROLES / role / "handlers").exists()]
     assert restarting[-1] == "wireguard", restarting
+
+
+def test_A4_no_later_copy_of_a_handler_restarts_after_the_tunnel() -> None:
+    """import_role adds the handlers of its role again at the end, and the last copy wins."""
+    play = yaml.safe_load((PROJECT / "playbooks/site.yml").read_text())[0]
+    tasks = [*play.get("pre_tasks", []), *play["post_tasks"]]
+    imported = {
+        t["ansible.builtin.import_role"]["name"]
+        for t in tasks
+        if "ansible.builtin.import_role" in t
+    }
+    assert imported, "found no import_role, so this test checks nothing"
+    restarting = {role for role in imported if (ROLES / role / "handlers").exists()}
+    assert restarting == set(), "use include_role for these"
 
 
 def test_A4_every_handler_is_repeated_after_an_interrupted_run() -> None:

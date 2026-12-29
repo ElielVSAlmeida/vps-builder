@@ -1,0 +1,1 @@
+old_apps_current: "{{ app_config_apps | map(attribute='name') | list }}"

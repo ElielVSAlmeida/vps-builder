@@ -1,6 +1,7 @@
 """Drives the two machines from tests/vm/start: web1 (the server) and outside."""
 
 import os
+import shlex
 import subprocess
 import time
 from pathlib import Path
@@ -73,17 +74,34 @@ def as_root(script: str) -> str:
     """Run a script on web1 as alice with sudo, through the tunnel."""
     password = (BENCH / "sudo-password").read_text()
     options = ["-F", str(BENCH / "ssh_config"), "-l", "alice", TUNNEL]
-    command = ["ssh", *options, "sudo -S -p '' bash -s"]
+    # Read the whole script first: "docker exec" would take the rest of it as its input.
+    shell = """bash -c 'script=$(cat); exec bash -c "$script" </dev/null'"""
+    command = ["ssh", *options, f"sudo -S -p '' {shell}"]
     result = run(*command, stdin=f"{password}\n{script}\n")
     if result.returncode != 0:
         raise RuntimeError(f"{script!r} failed: {result.stdout}{result.stderr}")
     return result.stdout
 
 
+def containers_not_ready() -> list[str]:
+    """Those that stopped, and databases that do not answer yet, with their state."""
+    states = as_root("docker ps --all --format '{{.Names}}: {{.Status}}'").splitlines()
+    waiting = ("(health: starting)", "(unhealthy)")
+    return [s for s in states if ": Up " not in s or s.endswith(waiting)]
+
+
 def port_answers(port: int, address: str = PUBLIC) -> bool:
     """Whether the outside world can connect to a TCP port of web1."""
     probe = f"timeout 3 bash -c '</dev/tcp/{address}/{port}'"
     return outside(probe).returncode == 0
+
+
+def fetch(url: str, *options: str) -> Result:
+    """curl on the machine outside. Example: fetch("https://blog.example.com/", "-i")"""
+    trusted = "--cacert /etc/internet/ca.crt"
+    return outside(
+        f"curl -sS --max-time 40 {trusted} {shlex.join(options)} {shlex.quote(url)}"
+    )
 
 
 def snapshot(action: str, name: str) -> None:
@@ -98,3 +116,14 @@ def config_with(folder: Path, file: str, change: Any) -> Path:
     change(values)
     (folder / file).write_text(yaml.safe_dump(values, sort_keys=False))
     return folder
+
+
+def set_secret(config: Path, name: str, value: Any) -> None:
+    """Add a value to web1's encrypted file. Example: set_secret(copy, "registry_logins", [])"""
+    file = config / "host_vars/web1/secrets.sops.yml"
+    sops = (".tools/sops", "--config", str(config / ".sops.yaml"))
+    # "sops set" takes no lists.
+    run(*sops, "decrypt", "--in-place", str(file)).check_returncode()
+    values = {**yaml.safe_load(file.read_text()), name: value}
+    file.write_text(yaml.safe_dump(values, sort_keys=False))
+    run(*sops, "encrypt", "--in-place", str(file)).check_returncode()

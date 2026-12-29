@@ -1,0 +1,4 @@
+- name: Run the web server
+  ansible.builtin.include_tasks:
+    file: "{{ 'run.yml' if web_apps | length > 0 else 'remove.yml' }}"
+    apply: {tags: [apps]}

@@ -1,0 +1,20 @@
+{{ ansible_managed | comment('xml') }}
+<clickhouse>
+    <!-- Docker keeps the log, with a size limit (R1). -->
+    <logger>
+        <level>warning</level>
+        <console>true</console>
+        <log remove="remove"/>
+        <errorlog remove="remove"/>
+    </logger>
+    <!-- The defaults are for servers with 16 GB and more. -->
+    <max_server_memory_usage_to_ram_ratio>0.8</max_server_memory_usage_to_ram_ratio>
+    <mark_cache_size>67108864</mark_cache_size>
+    <!-- Tables about itself that grow without a limit and that nobody here reads. -->
+    <asynchronous_metric_log remove="remove"/>
+    <latency_log remove="remove"/>
+    <metric_log remove="remove"/>
+    <processors_profile_log remove="remove"/>
+    <text_log remove="remove"/>
+    <trace_log remove="remove"/>
+</clickhouse>

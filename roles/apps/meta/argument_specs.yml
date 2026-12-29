@@ -1,0 +1,18 @@
+argument_specs:
+  main:
+    short_description: Starts every app with its databases and workers (C2, C3, N6, R1, S2)
+    options:
+      apps_list:
+        type: list
+        elements: dict
+        required: true
+        description: The app files, checked and completed by app_config.
+      apps_secrets:
+        type: dict
+        required: true
+        no_log: true
+        description: Values of each app's secrets, by app name.
+      apps_user_offset:
+        type: int
+        required: true
+        description: First user number on the server for users inside containers.
