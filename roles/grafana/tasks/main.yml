@@ -7,7 +7,7 @@
       - "{{ role_path }}/files/vps_grafana"
       - "{{ 'look' if ansible_check_mode else 'update' }}"
       - "{{ grafana_config_folder }}"
-    stdin: "{{ grafana_settings | to_json }}"
+    stdin: "{{ grafana_settings | combine(grafana_secrets) | to_json }}"
   delegate_to: localhost
   run_once: true
   become: false

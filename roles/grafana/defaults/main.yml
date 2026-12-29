@@ -3,7 +3,9 @@ grafana_config_folder: "{{ inventory_dir }}"
 grafana_settings:
   groups: {servers: "{{ groups.servers }}"}
   monitoring: "{{ monitoring }}"
+  monitoring_ca: "{{ monitoring_ca | default('') }}"
+# Apart, because Ansible hides each of these values in everything that it says afterwards.
+grafana_secrets:
   monitoring_grafana_token: "{{ monitoring_grafana_token }}"
   monitoring_checks_token: "{{ monitoring_checks_token }}"
   monitoring_heartbeat_url: "{{ monitoring_heartbeat_url }}"
-  monitoring_ca: "{{ monitoring_ca | default('') }}"
