@@ -1,6 +1,7 @@
 """Machine states to start from. Each test gets its own copy, whatever ran before."""
 
 import time
+from functools import cache
 from pathlib import Path
 
 import ab_tests
@@ -19,17 +20,36 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
-# Clocks stand still in a snapshot. Ubuntu refuses package lists that are newer than the
-# clock, and the storage refuses requests that are 15 minutes off. chrony only corrects a
-# jump when it starts. Then wait up to 30 seconds for it.
-CORRECT_CLOCK = "sudo systemctl restart chrony && chronyc waitsync 30 0 0 1"
+@cache
+def right_time_at_boot() -> float:
+    """The right time at the moment this computer started.
+
+    Asked over the internet once per run, because it takes about 13 seconds. This
+    computer's own clock can be wrong or get corrected during a run. Its uptime cannot.
+    """
+    wait = "sudo systemctl restart chrony && chronyc waitsync 30 0 0 1 >&2"
+    answer = bench.outside(f"{wait} && date +%s.%N")
+    assert answer.returncode == 0, f"no time from the internet: {answer.stderr}"
+    return float(answer.stdout) - time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def correct_clock() -> str:
+    """A command that sets the clock of a machine whose state was just loaded.
+
+    Clocks stand still in a snapshot. Ubuntu refuses package lists that are newer than
+    the clock, and the storage refuses requests that are 15 minutes off. chrony only
+    accepts a jump when it starts.
+    Example: bench.outside(correct_clock()).check_returncode()
+    """
+    now = right_time_at_boot() + time.clock_gettime(time.CLOCK_BOOTTIME)
+    return f"sudo date --set=@{now:.3f} && sudo systemctl restart chrony"
 
 
 def load_fresh() -> None:
     """Restore web1 as the provider delivers it, with the right time."""
     bench.snapshot("load", "fresh")
-    bench.ssh(bench.PUBLIC, CORRECT_CLOCK).check_returncode()
-    bench.outside(CORRECT_CLOCK).check_returncode()
+    bench.ssh(bench.PUBLIC, correct_clock()).check_returncode()
+    bench.outside(correct_clock()).check_returncode()
 
 
 @pytest.fixture
@@ -99,8 +119,8 @@ def install(request: pytest.FixtureRequest) -> None:
 def load(snapshot: str) -> None:
     """Restore both machines after an install, with the right time."""
     bench.snapshot("load", snapshot)
-    bench.as_root(CORRECT_CLOCK)
-    bench.outside(CORRECT_CLOCK).check_returncode()
+    bench.as_root(correct_clock())
+    bench.outside(correct_clock()).check_returncode()
 
 
 @pytest.fixture
