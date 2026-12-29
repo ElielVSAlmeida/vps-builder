@@ -70,6 +70,16 @@ def test_H2_security_updates_and_reboots_are_on(server: Server) -> None:
     assert any("-security" in line for line in sources), sources
 
 
+def test_H2_nothing_is_left_out_at_the_next_restart(server: Server) -> None:
+    """Units that wait for each other in a circle: Linux starts without some of them.
+
+    The server runs fine until then, and may come back at night without its network.
+    """
+    said = server.as_root("systemd-analyze verify default.target 2>&1")
+    circles = [line for line in said.splitlines() if "ordering cycle" in line]
+    assert circles == []
+
+
 def test_H3_only_expected_services_listen(
     server: Server, settings: dict[str, Any], apps: list[App]
 ) -> None:
