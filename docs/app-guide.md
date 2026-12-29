@@ -263,6 +263,8 @@ These eight are required. The rest is optional:
 | `workers` | `{mailer: {command: [...], memory: 128m, cpus: 0.25, processes: 50}}` | Background jobs, see part 4 |
 | `upload_limit` | `1MB` | Largest upload. 10MB if left out |
 | `response_timeout` | `30s` | How long a visitor waits for the first part of an answer. 60s if left out |
+| `ab_test` | `{name: checkout, versions: [...]}` | Shows visitors different versions, see below |
+| `login` | `{user: owner}` | Asks everyone for a password first, see "A private copy" below |
 
 If the app has secrets or databases, put the values in `apps/web1/blog.sops.yml`:
 
@@ -304,6 +306,56 @@ release:
 - **Visitors wait a second or two** while the container is replaced. They see no error.
 - **To go back by hand,** run `bin/rollback ../my-servers web1 blog` in the `vps-builder` folder. The app stays on that version until you publish a newer one.
 - **The database does not go back with it.** So every change to its tables must also work with the version before. To remove or rename a column, first publish a version that no longer uses it, and remove it in the next one.
+
+### Compare two versions with an A/B test
+
+An A/B test shows some visitors another version, so that you can measure which one works better:
+
+```yaml
+ab_test:
+  name: checkout
+  versions:
+    - {name: a, share: 80}
+    - {name: b, share: 20, environment: {CHECKOUT: one-page}}
+```
+
+- **The shares add up to 100.** Each new visitor gets a version at random. The cookie `ab_checkout` keeps them on it for 30 days.
+- **What differs is up to you:** a setting under `environment`, as here, or another release. For that, give the version `follow: release-b`, and it runs what you publish under the tag `release-b`.
+- **The app does the measuring.** It gets the variables `AB_TEST` (`checkout`) and `AB_VERSION` (`a` or `b`). Save both with every event, for example in ClickHouse, and compare them there. Workers get neither, and do what the first version does.
+- **Both versions share the databases and files,** so both must work with the same tables.
+- **Each version is a container of its own** and needs the app's `memory` again.
+- **Give style sheets and scripts names that change with their content,** as most build tools do. Cloudflare keeps such files for all visitors, so version b could otherwise get a file of version a.
+- **If a version stops,** its visitors see the first one until it is back. The app reports the version that really answered.
+- **To end the test,** keep only the winner with `share: 100`, and run `bin/apply` again. Nobody gets a cookie then.
+- **To compare countries,** give each server its own versions. Be careful with the result: it also contains every other difference between the countries. Splitting visitors inside each country is more reliable.
+
+In the EU and some other places, the cookie and the measuring may need the visitor's consent.
+
+### A private copy to try things on
+
+A staging copy is an app of its own, with its own address, databases and passwords. Only people with the password see it. For the app `blog`, make `apps/web1/blog-staging.yml`:
+
+```yaml
+release:
+  image: ghcr.io/YOU/blog
+  key: | # the same as in blog.yml
+    ...
+  app: blog # whose signature it accepts
+  follow: staging # the tag it runs
+login: {user: owner}
+domains: [staging.example.com]
+# and the rest as in blog.yml, with less memory if that is enough
+```
+
+Make a hash of a long password on the server, and save it as `login_hash` in `apps/web1/blog-staging.sops.yml`:
+
+```sh
+sudo docker exec -it web-caddy-1 caddy hash-password
+```
+
+- **The app never sees this password.** Its own logins, if it has any, work as always, unless they use the header `Authorization`: the server removes that one.
+- **To try an A/B test,** give the copy the same `ab_test`. Open `https://staging.example.com/.ab/b` to see version b, and `/.ab/a` to go back.
+- **Never load real user data into it.** It is easier to make a mistake there.
 
 ## 6. An app that exists already
 
