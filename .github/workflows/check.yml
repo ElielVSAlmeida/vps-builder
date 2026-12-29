@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces the run that is still testing the old one. Every
+# other run has a group of its own, so nothing cancels it.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 # GitHub bills private repos per started minute per job, so keep the jobs few.
 jobs:
   repo:
