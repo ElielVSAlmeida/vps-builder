@@ -129,8 +129,9 @@ def test_S4_tokens_and_keys_of_other_companies(
     releases.sign(releases.build("late"), 3, signer="old")
     releases.move_tag("late")
     releases.look_now()
-    assert "is refused" in releases.remembered()["problem"]
-    assert releases.running() == good
+    assert releases.running() == good, "a release with the old key runs"
+    said = releases.remembered()["problem"] or "nothing"
+    assert "is refused" in said, f"about the old key, the server said: {said}"
 
     mark = new_mark()
     say(mark)
