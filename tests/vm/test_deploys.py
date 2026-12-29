@@ -108,26 +108,32 @@ def test_C5_what_the_owner_did_not_release_never_runs(following_server: Path) ->
     first = releases.running()
     bench.as_root("systemctl stop vps-deploy.timer")
 
-    def refused(name: str, problem: str) -> None:
+    def refused(name: str, reason: str) -> None:
         releases.move_tag(name)
         releases.look_now()
-        assert problem in releases.remembered()["problem"], name
+        said = releases.remembered()["problem"] or "nothing"
+        assert reason in said, f"about {name}, the server said: {said}"
         assert releases.running() == first, f"{name} runs"
 
     releases.build("unsigned")
     refused("unsigned", "no signatures found")
-    releases.sign(releases.build("stranger"), 5, signer="stranger")
-    refused("stranger", "is refused")
-    releases.sign(releases.build("shop"), 5, app="shop")
-    refused("shop", "is refused")
-    releases.sign(releases.build("staging"), 5, tag="staging")
-    refused("staging", "is refused")
+    # From here with its own digest: the server still knows what it said about the last.
+    stranger = releases.build("stranger")
+    releases.sign(stranger, 5, signer="stranger")
+    refused("stranger", f"{stranger} is refused")
+    shop = releases.build("shop")
+    releases.sign(shop, 5, app="shop")
+    refused("shop", f"{shop} is refused")
+    staging = releases.build("staging")
+    releases.sign(staging, 5, tag="staging")
+    refused("staging", f"{staging} is refused")
     releases.sign(releases.build("old"), 1)
     refused("old", "release 1 is not newer than 1")
 
     good = releases.publish(6)
     releases.look_now()
-    assert releases.running() == good, "the test itself would refuse everything"
+    said = releases.remembered()["problem"]
+    assert releases.running() == good, f"it would refuse everything: {said}"
 
 
 def test_P4_a_power_cut_in_the_middle_ends_on_the_last_healthy_version(
