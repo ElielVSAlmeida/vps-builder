@@ -37,7 +37,7 @@ jobs:
       - name: Lint Ansible
         run: uv run --locked ansible-lint --offline
 
-  # Takes about two hours, so it runs before a merge and not again after it. Start it by
+  # Takes an hour or more, so it runs before a merge and not again after it. Start it by
   # hand for anything that goes to main without a pull request.
   server:
     if: github.event_name != 'push'
