@@ -32,7 +32,7 @@ USE_ALL_PROCESSORS = """for _ in 1 2 3 4; do
     docker exec --detach app-blog-web-1 timeout 40 python3 -c 'while True: pass'
 done"""
 
-TARGET_RATE, TARGET_MS = 50, 300  # PRD, section 4
+TARGET_RATE, TARGET_MS = 50, 300  # PRD, section 3
 RATES = (50, 100, 200, 400, 800)
 TOO_SLOW_MS = 500
 
