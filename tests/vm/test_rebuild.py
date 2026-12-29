@@ -11,7 +11,7 @@ from pathlib import Path
 
 import bench
 import pytest
-from conftest import CORRECT_CLOCK
+from conftest import correct_clock
 from test_restore import copy_now, read, write
 
 GUIDE = bench.PROJECT / "docs" / "setup.md"
@@ -83,7 +83,7 @@ def test_B3_B6_a_lost_server_and_hidden_backups_come_back(tmp_path: Path) -> Non
     bench.set_secret(config, "backup_storage", place)
 
     bench.snapshot("load", "fresh", "web1")
-    bench.ssh(bench.PUBLIC, CORRECT_CLOCK).check_returncode()
+    bench.ssh(bench.PUBLIC, correct_clock()).check_returncode()
     result = bench.apply(config=config)
     assert result.returncode == 0, result.stdout[-3000:]
     assert "backups of this app that this server did not make" in result.stdout
