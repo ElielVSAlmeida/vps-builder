@@ -47,6 +47,17 @@
   # A preview did not write the units.
   ignore_errors: "{{ ansible_check_mode }}"
 
+- name: Remember which storage it goes to
+  ansible.builtin.copy:
+    content: "{{ archive_storage }}\n"
+    dest: /var/lib/vps-archive/storage
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false # the address is one of the secrets of the config repo
+  register: __archive_storage
+
+# On a new server and in a new storage. Otherwise verify would miss it for up to an hour.
 - name: Upload what is there already, so that verify has something to read
   ansible.builtin.systemd_service:
     name: "{{ item }}"
@@ -54,6 +65,6 @@
   loop:
     - vps-archive-collect.service
     - vps-archive-upload.service
-  when: __archive_new is changed and not ansible_check_mode
+  when: (__archive_new is changed or __archive_storage is changed) and not ansible_check_mode
   # Monitoring never stops a run (M6). The timer tries again, and verify and an alert tell.
   failed_when: false

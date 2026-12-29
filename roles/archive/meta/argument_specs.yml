@@ -14,3 +14,7 @@ argument_specs:
         type: str
         required: true
         description: When they go to the storage.
+      archive_storage:
+        type: str
+        required: true
+        description: Address of the storage. A new one gets all days that are still here at once.
