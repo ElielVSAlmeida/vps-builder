@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Runs once on the machine outside, as root, after its web server started. Makes the
+# bucket web1 with two keys, like at Backblaze: the owner may do everything, the server
+# may write, read and hide files, but not delete a version for good (B3).
+set -euo pipefail
+
+cd /etc/internet
+chmod 0600 storage.env
+set -a
+# shellcheck source=/dev/null
+source storage.env
+set +a
+
+mkdir -p /srv/storage /srv/versions /srv/accounts
+mv versitygw /usr/local/bin/
+mv storage.service /etc/systemd/system/
+systemctl enable --now storage.service
+
+owner() {
+    curl -sS --fail-with-body --retry 10 --retry-connrefused --retry-delay 1 \
+        --aws-sigv4 aws:amz:us-east-1:s3 --user "$OWNER_KEY_ID:$OWNER_KEY" "$@"
+}
+
+owner -X PUT "$BUCKET"
+owner -X PUT "$BUCKET?versioning" --data \
+    '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>'
+versitygw admin --access "$OWNER_KEY_ID" --secret "$OWNER_KEY" --endpoint-url http://127.0.0.1:7071 \
+    create-user --access "$SERVER_KEY_ID" --secret "$SERVER_KEY" --role user
+owner -X PUT "$BUCKET?policy" --data @- <<POLICY
+{"Version": "2012-10-17", "Statement": [
+  {"Effect": "Allow", "Principal": {"AWS": ["$SERVER_KEY_ID"]}, "Resource": "arn:aws:s3:::web1",
+   "Action": ["s3:ListBucket", "s3:GetBucketLocation"]},
+  {"Effect": "Allow", "Principal": {"AWS": ["$SERVER_KEY_ID"]}, "Resource": "arn:aws:s3:::web1/*",
+   "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]}]}
+POLICY

@@ -21,6 +21,12 @@ https://192.0.2.20:8443 {
 	}
 }
 
+# Backblaze: storage.service does the work, this adds HTTPS.
+https://192.0.2.20:7070 {
+	tls internal
+	reverse_proxy 127.0.0.1:7071
+}
+
 # Cloudflare: visitors connect here, and it connects to the server from its own
 # address, with the certificate of the owner's zone (N5). /etc/hosts leads both
 # domains to this machine.

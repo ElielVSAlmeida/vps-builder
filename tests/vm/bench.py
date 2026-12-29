@@ -70,6 +70,18 @@ def outside(script: str) -> Result:
     return run("ssh", "-F", str(BENCH / "ssh_config"), "outside", script)
 
 
+def storage(script: str) -> str:
+    """Run a script next to the stand-in for Backblaze. It knows both keys and $BUCKET.
+
+    Example: storage('curl --user "$OWNER_KEY_ID:$OWNER_KEY" "$BUCKET/config"')
+    """
+    signed = 'curl() { command curl --aws-sigv4 aws:amz:us-east-1:s3 "$@"; }'
+    whole = f"set -a; source /etc/internet/storage.env; {signed}\n{script}"
+    result = outside(f"sudo bash -c {shlex.quote(whole)}")
+    result.check_returncode()
+    return result.stdout
+
+
 def as_root(script: str) -> str:
     """Run a script on web1 as alice with sudo, through the tunnel."""
     password = (BENCH / "sudo-password").read_text()

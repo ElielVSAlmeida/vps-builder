@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 PROJECT = Path(__file__).resolve().parents[2]
 SERVER_TUNNEL_ADDRESS = "10.90.0.1"
+STORAGE_BUCKET = "https://192.0.2.20:7070/web1"
 DEVICES = {"alice": {"laptop": 2, "phone": 3}, "bob": {"laptop": 4}}
 
 type Settings = dict[str, Any]
@@ -136,6 +137,22 @@ def outside_network(bench: Path, server_key: WireguardKey) -> Settings:
     }
 
 
+def save_storage_keys(bench: Path) -> None:
+    """For the stand-in for Backblaze: the owner's key, and the limited one of the server."""
+    owner, server = "owner", "server-web1"
+    root = {"ROOT_ACCESS_KEY": owner, "ROOT_SECRET_KEY": secrets.token_hex(20)}
+    values = {
+        **root,  # the names that the storage program reads
+        "OWNER_KEY_ID": owner,
+        "OWNER_KEY": root["ROOT_SECRET_KEY"],
+        "SERVER_KEY_ID": server,
+        "SERVER_KEY": secrets.token_hex(20),
+        "BUCKET": STORAGE_BUCKET,
+    }
+    lines = [f"{name}={value}\n" for name, value in values.items()]
+    (bench / "storage.env").write_text("".join(lines))
+
+
 def build(bench: Path) -> None:
     """Write bench/config, encrypted like a real one, and the keys to use it."""
     age_key = bench / "age.txt"
@@ -147,6 +164,7 @@ def build(bench: Path) -> None:
     authority = make_certificates.authority("test authority")
     authority.save(bench, "ca")
     authority.sign("zone").save(bench, "zone")
+    save_storage_keys(bench)
 
     config = bench / "config"
     files = settings(bench, server_key, password, authority.pem)

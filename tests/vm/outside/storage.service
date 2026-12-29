@@ -1,0 +1,11 @@
+[Unit]
+Description=Stands in for Backblaze. The web server in front of it adds HTTPS.
+
+[Service]
+EnvironmentFile=/etc/internet/storage.env
+ExecStart=/usr/local/bin/versitygw --port 127.0.0.1:7071 --iam-dir /srv/accounts \
+    posix --versioning-dir /srv/versions /srv/storage
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
