@@ -58,16 +58,21 @@ def test_C5_P9_the_server_accepts_what_the_workflow_signs(
 
     third = releases.build("commit3")
     releases.move_tag("commit3", "staging")
-    code, said = script(f"promote {image} blog staging release")
+    promote = f"promote {image} blog staging release"
+    code, said = script(f"{promote} commit3")
     assert code != 0 and "was not signed for blog and staging" in said, said
     code, said = script(f"sign {image} {third} blog staging commit3")
     assert code == 0, said
-    code, said = script(f"promote {image} blog staging release", key="stranger")
+    code, said = script(f"{promote} commit3", key="stranger")
     assert code != 0 and "was not signed for blog and staging" in said, said
+    code, said = script(f"{promote} commit2")
+    assert code != 0 and "is commit commit3, and not commit2" in said, said
+    code, said = script(f"{promote} commit")
+    assert code != 0 and "expected at least its first 7 characters" in said, said
     releases.look_now()
     assert releases.running() == second, "it went live before anyone promoted it"
 
-    code, said = script(f"promote {image} blog staging release")
+    code, said = script(f"{promote} commit3")
     assert code == 0, said
     releases.wait_until_running(third, seconds=95)
     assert releases.remembered()["commit"] == "commit3"

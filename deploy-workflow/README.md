@@ -81,6 +81,10 @@ name: promote
 
 on:
   workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit that you tried on staging
+        required: true
 
 permissions:
   contents: read
@@ -94,8 +98,9 @@ jobs:
     uses: YOU/deploy-workflow/.github/workflows/promote.yml@COMMIT
     with:
       app: blog
+      commit: ${{ inputs.commit }}
     secrets:
       signing_key: ${{ secrets.SIGNING_KEY }}
 ```
 
-It takes whatever `staging` points to at that moment. So do not push to `main` between trying a version and promoting it.
+It asks for the commit that you tried. `sudo vps-deploy list` on the server shows which one staging runs. If `staging` has moved on since, for example because of another push to `main`, the workflow stops and nothing goes live.

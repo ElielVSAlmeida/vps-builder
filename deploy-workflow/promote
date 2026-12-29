@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Signs the image behind one tag for another one, without building it again. So what goes
 # live is exactly what was tried. SIGNING_KEY as in ./sign.
-# Example: ./promote ghcr.io/example/blog blog staging release
+# Example: ./promote ghcr.io/example/blog blog staging release 9d944bb
 set -euo pipefail
 
-image=$1 app=$2 from=$3 to=$4
+image=$1 app=$2 from=$3 to=$4 tried=$5
 # shellcheck source=tools
 source "$(dirname "$0")/tools"
 [[ -n ${SIGNING_KEY:-} ]] || stop "The secret SIGNING_KEY is missing in this repo's settings."
@@ -21,5 +21,10 @@ openssl ec -pubout -out "$work/app.pub" 2>/dev/null <<<"$SIGNING_KEY"
     --annotations "app=$app" --annotations "tag=$from" "$image@$digest" >"$work/signed.json" ||
     stop "The image behind $image:$from was not signed for $app and $from."
 commit=$(jq --raw-output 'max_by(.optional.number | tonumber).optional.commit' "$work/signed.json")
+
+# The new signature makes it the newest release. So with a tag that was moved to an old
+# image, or to a push from a minute ago, the wrong version would go live.
+[[ ${#tried} -ge 7 ]] || stop "The commit you tried is '$tried', expected at least its first 7 characters."
+[[ $commit == "$tried"* ]] || stop "$image:$from is commit $commit, and not $tried, which you tried."
 
 "$(dirname "$0")/sign" "$image" "$digest" "$app" "$to" "$commit"

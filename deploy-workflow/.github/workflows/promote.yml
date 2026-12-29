@@ -8,6 +8,10 @@ on:
         description: Name of the app on the server, as in the workflow that released it.
         type: string
         required: true
+      commit:
+        description: The commit that was tried, or at least its first 7 characters.
+        type: string
+        required: true
       from:
         description: Tag of the image that was tried.
         type: string
@@ -53,7 +57,8 @@ jobs:
           APP: ${{ inputs.app }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
+          COMMIT: ${{ inputs.commit }}
           SIGNING_KEY: ${{ secrets.signing_key }}
         run: |
           image=${IMAGE:-ghcr.io/$GITHUB_REPOSITORY}
-          ./promote "${image,,}" "$APP" "$FROM" "$TO"
+          ./promote "${image,,}" "$APP" "$FROM" "$TO" "$COMMIT"
