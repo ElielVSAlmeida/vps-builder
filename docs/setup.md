@@ -385,24 +385,62 @@ Whoever takes over the server can hide the backups, but not delete them. Backbla
 
 | To | Do this |
 |---|---|
-| Replace the token for private images | Make a new one as the second account, put it in with `sops host_vars/web1/secrets.sops.yml`, run `bin/apply ../my-servers --tags apps`, then delete the old one on GitHub |
+| Replace a password, key or token | See "Replace a secret" below |
 | Add or change an app | Change its files in `apps/web1` and run `bin/apply ../my-servers --tags apps` |
 | Remove an app | Delete its files and run the same. Its data stays in `/srv/apps/NAME/data` on the server until you delete it there |
 | Rename an app | The server sees a new app with an empty database. Remove the old one first. Then, as root on the server, run `mv /srv/apps/OLD /srv/apps/NEW`, and add the app under its new name |
 | Get a new version of `vps-builder` | Update that folder, then run `bin/apply ../my-servers` once **without** `--tags`, so that the server gets all of it |
 | Go back to the version of an app from before | `bin/rollback ../my-servers web1 blog`. Add `b` for only that version of an A/B test. The data stays as it is |
 | See which versions run | Run `sudo vps-deploy list` on the server |
-| Replace the signing key of an app | Make a new pair as in [deploy-workflow](../deploy-workflow/README.md). Put the public half in the app's file and run `bin/apply ../my-servers --tags apps`. Then replace `SIGNING_KEY` on GitHub and release a new version. Until then `bin/verify` fails, because the old key signed what is running |
-| Change the password of an app or database | `sops apps/web1/blog.sops.yml`, then run the same. Only the containers that use it restart |
-| Replace a token of Grafana | Make a new one as in step 10, put it in with `sops group_vars/all.sops.yml`, run `bin/apply ../my-servers --tags apps`, then delete the old one at Grafana |
-| Change when an alert goes off | Change its file in `roles/grafana/files/alerts` and run the same |
+| Change when an alert goes off | Change its file in `roles/grafana/files/alerts` and run `bin/apply ../my-servers --tags apps` |
 | Add or remove a device or person | Change `group_vars/all.yml` and run `bin/apply`. A new person also needs a password hash |
-| Replace your own SSH key | See below |
-| Change your `sudo` password | Put the new hash in `secrets.sops.yml` and run `bin/apply`, typing the **old** password. It changes at the end of that run |
 | Change only who has access, quickly | `bin/apply ../my-servers --tags access` |
 | Preview a change | `bin/apply ../my-servers --check --diff` |
 | Log in as another person in the config | `VPS_LOGIN=bob bin/apply ../my-servers` |
 | Move to a new server | See below |
+
+### Replace a secret
+
+Do this when a secret may have leaked, or before it expires. **The order matters:** first the new one works, then you delete the old one where it was made. All files are in `my-servers`, and "run apps" means `bin/apply ../my-servers --tags apps`.
+
+| Secret | Do this |
+|---|---|
+| Password of an app, database or private copy | `sops apps/web1/blog.sops.yml`, then run apps. Only the containers that use it restart |
+| Token for private images | Make a new one as the second account, put it in with `sops host_vars/web1/secrets.sops.yml` and run apps. Then delete the old one on GitHub |
+| Signing key of an app | Make a new pair as in [deploy-workflow](../deploy-workflow/README.md). Put the public half in the app's file and run apps. Then replace `SIGNING_KEY` on GitHub and release a new version. Until then `bin/verify` fails, because the old key signed what is running |
+| Certificate for Cloudflare | Repeat "Only for `cloudflare`" in step 7, but run apps before you upload the new one. The websites are down in between |
+| Tokens of Grafana, address at Healthchecks.io | Make a new one as in step 10, put it in with `sops group_vars/all.sops.yml` and run apps. Then delete the old one there |
+| Key of the backup storage | Make a new one for the same bucket: steps 2, 4 and 5 of part 8. Put it in with `sops host_vars/web1/secrets.sops.yml` and run apps. Then delete the old one at Backblaze |
+| Password of the backups | Go through part 8 again, with a new bucket, key and password. Then delete the old key at Backblaze. **Keep the old password as long as the old bucket:** the copies in it still need it. Delete both once you no longer want to go back that far |
+| Your `sudo` password | Put the new hash in `host_vars/web1/secrets.sops.yml` and run `bin/apply ../my-servers`, typing the **old** password. It changes at the end of that run |
+| Your SSH key, a WireGuard key, or the key that decrypts `my-servers` | See below |
+
+### Replace a WireGuard key
+
+To replace the SSH key of a device as well, see the next part instead.
+
+1. Make a new key, as in step 3. The server's private key goes in with `sops host_vars/web1/secrets.sops.yml`. The public key of a device goes in `group_vars/all.yml`.
+2. Run `bin/apply ../my-servers --tags access`. If it is the key of the server, or of the device you are on, the run **stops and says that it could not log in**. That is right, because your tunnel still has the old key.
+3. Change the tunnel, then turn it off and on. The server's new public key is the `PublicKey` on **every** device. A device's own new private key is the `PrivateKey` on that device only.
+4. Run the same again, right away. Until it is done, public SSH opens after 5 minutes, for keys only.
+
+### Replace the key that decrypts `my-servers`
+
+1. Make a new key and add it to the old one. It prints the public key:
+
+   ```sh
+   age-keygen >> ~/.config/sops/age/keys.txt
+   ```
+
+2. In `my-servers/.sops.yaml`, put the new public key in place of the old one. Then encrypt every file again:
+
+   ```sh
+   find . -name '*.sops.yml' -exec sops updatekeys --yes {} \; -exec sops rotate --in-place {} \;
+   ```
+
+3. Delete the old key from `keys.txt`: it is the first of the two. Check that `sops decrypt host_vars/web1/secrets.sops.yml` still works, then commit.
+4. **Save a new offline copy** of `keys.txt` (S3).
+5. If the old key may have leaked, also replace every other secret. Whoever has the key and an old copy of `my-servers` can still read what was in it.
 
 ### Replace your own SSH key
 
