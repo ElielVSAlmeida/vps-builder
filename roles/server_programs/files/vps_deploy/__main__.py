@@ -33,8 +33,12 @@ class Command:
 
 COMMANDS = {
     "check": Command(commands.run_check, "look for new releases, and deploy them"),
+    "forget": Command(commands.run_forget, "drop releases that no app follows"),
     "prepare": Command(
         commands.run_prepare, "choose the first version", names_app=True
+    ),
+    "confirm": Command(
+        commands.run_confirm, "note that the first version works", names_app=True
     ),
     "rollback": Command(
         commands.run_rollback, "go back to the release before", names_app=True

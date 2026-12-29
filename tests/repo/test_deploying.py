@@ -58,7 +58,9 @@ class FakeSignatures:
 class Bench:
     """A server with the app "blog" on release 1. Example: Bench(tmp_path).check()"""
 
-    def __init__(self, folder: Path, *versions: tuple[str, str, str]) -> None:
+    def __init__(
+        self, folder: Path, *versions: tuple[str, str, str], confirmed: bool = True
+    ) -> None:
         values = [
             {"name": name, "service": service, "tag": tag}
             for name, service, tag in versions or [("", "web", "release")]
@@ -85,6 +87,8 @@ class Bench:
         for tag in self.app.tags:
             self.registry.tags[tag] = release(1)
         assert self.prepare() == 0
+        if confirmed:
+            assert commands.run_confirm(self.server, BLOG) == 0
         services = [version.service for version in self.app.versions]
         self.docker.running = dict.fromkeys([*services, "mailer"], release(1).digest)
         self.docker.commands.clear()

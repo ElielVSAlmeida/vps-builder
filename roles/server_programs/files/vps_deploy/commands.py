@@ -13,14 +13,18 @@ from vps_backup.errors import BackupError
 from vps_backup.programs import Programs
 
 from vps_deploy.clock import Clock
-from vps_deploy.deploying import Deploy, current_versions, write_versions
+from vps_deploy.deploying import (
+    Deploy,
+    current_versions,
+    refuse_unfinished,
+    write_versions,
+)
 from vps_deploy.errors import DeployError
 from vps_deploy.health import Health
 from vps_deploy.registry import Registry, TooManyRequests
 from vps_deploy.settings import App
 from vps_deploy.signatures import Release, Signatures
 from vps_deploy.state import State
-from vps_deploy.track import Track
 
 # bin/apply writes it, so that no deploy starts while it changes the same containers. It
 # counts for a while only, because a run that is interrupted does not remove it.
@@ -79,11 +83,16 @@ def download(server: Server, app: App, release: Release) -> None:
     run_program(server, DOWNLOAD_LIMIT, command, "the download")
 
 
-def newer_release(server: Server, app: App, tag: str, digest: str) -> Release:
-    """The signed release behind a digest, unless it is an old one (C5)."""
+def newer_release(
+    server: Server, app: App, tag: str, digest: str, or_last: bool = False
+) -> Release:
+    """The signed release behind a digest, unless it is an old one (C5).
+
+    Example: newer_release(server, app, "release", digest, or_last=True)
+    """
     release = server.signatures.newest(app, tag, digest)
     last = server.state.track(app, tag).last_number
-    if release.number <= last:
+    if release.number < last or (release.number == last and not or_last):
         raise DeployError(
             f"release {release.number} is not newer than {last}, which already ran"
         )
@@ -113,10 +122,7 @@ def ask_registry(server: Server, app: App, tag: str) -> str | None:
         server.state.wait_longer(host, now, error.wait)
         raise
     server.state.answered(host)
-    track = replace(server.state.track(app, tag), checked=now)
-    if track.current and track.current.digest == digest:
-        track = replace(track, problem=None)  # nothing is waiting any more
-    server.state.save(app, tag, track)
+    server.state.save(app, tag, server.state.track(app, tag).answered(digest, now))
     return digest
 
 
@@ -130,15 +136,6 @@ def note_problem(server: Server, app: App, tag: str, problem: str) -> bool:
     return True
 
 
-def is_settled(track: Track, digest: str, now: datetime) -> bool:
-    """Whether a digest needs no look: it runs, or it was refused a moment ago."""
-    if track.current and track.current.digest == digest:
-        return True
-    return (
-        digest == track.judged and track.ask_after is not None and now < track.ask_after
-    )
-
-
 def check_tag(server: Server, app: App, tag: str) -> None:
     """Look for a new release of one app and tag, and deploy it."""
     cut_off = server.state.track(app, tag).starting
@@ -146,11 +143,9 @@ def check_tag(server: Server, app: App, tag: str) -> None:
         put_off(server, app, tag, cut_off.digest)
         with server.while_writing():
             server.deploy(app, tag).recover()
-    if not server.state.track(app, tag).current:
-        return  # bin/apply did not get this far yet
-    digest = ask_registry(server, app, tag)
-    now = server.clock.now()
-    if digest is None or is_settled(server.state.track(app, tag), digest, now):
+    refuse_unfinished(app, current_versions(app, server.state))
+    digest, now = ask_registry(server, app, tag), server.clock.now()
+    if digest is None or server.state.track(app, tag).needs_no_look(digest, now):
         return
     put_off(server, app, tag, digest)
     deploy_new(server, app, tag, digest)
@@ -173,30 +168,51 @@ def run_check(server: Server, _: argparse.Namespace) -> int:
             check_tag(server, app, tag)
         except (BackupError, OSError) as error:
             new_problems += note_problem(server, app, tag, str(error))
+        except (
+            Exception
+        ) as error:  # a mistake in this program, which others survive too
+            said = f"{type(error).__name__}: {error}"
+            new_problems += note_problem(server, app, tag, said)
     return 1 if new_problems else 0
 
 
 def prepare_tag(server: Server, app: App, tag: str) -> bool:
-    """Make sure that there is a version to start. Returns whether it is the first."""
-    track = server.state.track(app, tag)
-    if track.starting:
-        put_off(server, app, tag, track.starting.digest)
+    """Make sure that there is a version to start. Returns whether it is another one."""
+    starting = server.state.track(app, tag).starting
+    if starting:
+        put_off(server, app, tag, starting.digest)
         server.state.save(app, tag, server.state.track(app, tag).cut_off())
-    if track.current:
+    track = server.state.track(app, tag)
+    if track.is_proven:
         return False
     digest = server.registry.digest(app.image, tag)
-    release = newer_release(server, app, tag, digest)
+    release = newer_release(server, app, tag, digest, or_last=True)
     download(server, app, release)
-    server.state.save(app, tag, track.begin(release).succeed())
-    return True
+    server.state.save(app, tag, track.choose(release))
+    return release != track.current
 
 
 def run_prepare(server: Server, chosen: argparse.Namespace) -> int:
-    """For bin/apply, which starts the app itself. Never changes a version (P4)."""
+    """For bin/apply, which starts the app itself. Never changes a version that works (P4)."""
     app = server.app(chosen.app)
     created = [tag for tag in app.tags if prepare_tag(server, app, tag)]
     write_versions(app, current_versions(app, server.state))
     report("created" if created else "ready", app=app.name, tags=", ".join(created))
+    return 0
+
+
+def run_confirm(server: Server, chosen: argparse.Namespace) -> int:
+    """For bin/apply, which saw the app answer. Until then prepare may choose again."""
+    app = server.app(chosen.app)
+    for tag in app.tags:
+        server.state.save(app, tag, server.state.track(app, tag).confirm())
+    return 0
+
+
+def run_forget(server: Server, _: argparse.Namespace) -> int:
+    """For bin/apply, after it wrote which releases the apps follow now."""
+    forgotten = server.state.forget_others(server.apps)
+    report("forgot" if forgotten else "ready", releases=", ".join(forgotten))
     return 0
 
 
@@ -207,6 +223,7 @@ def run_rollback(server: Server, chosen: argparse.Namespace) -> int:
     tags = {version.name: version.tag for version in app.versions}
     if name not in tags:
         raise DeployError(f"{app.name} has no version {name!r}")
+    refuse_unfinished(app, current_versions(app, server.state))
     try:
         release = server.state.track(app, tags[name]).older()
     except DeployError as error:

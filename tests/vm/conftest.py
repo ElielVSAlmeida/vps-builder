@@ -117,6 +117,13 @@ def follow(install: None, tmp_path_factory: pytest.TempPathFactory) -> Path:
     too_early = bench.apply("--tags", "apps", config=config)
     assert too_early.returncode != 0
     assert "push to its main branch first" in " ".join(too_early.stdout.split())
+    # Otherwise not even an app that was given up could be removed.
+    bench.as_root("docker compose --file /srv/apps/blog/compose.yml config --quiet")
+
+    releases.publish(0, extra=releases.NEVER_ANSWERS)
+    broken = bench.apply("--tags", "apps", config=config)
+    assert broken.returncode != 0
+    assert "App 'blog' did not start" in " ".join(broken.stdout.split())
     digest = releases.publish(1)
     result = bench.apply("--tags", "apps", config=config)
     assert result.returncode == 0, result.stdout[-3000:]

@@ -70,6 +70,7 @@ def check_going_back(config: Path, first: str, second: str) -> None:
     assert releases.running() == releases.running("mailer") == first
     releases.look_now()
     assert releases.running() == first, "it went forward again by itself"
+    assert releases.remembered()["problem"] is None, "the owner wanted this"
 
     again = bench.run("bin/rollback", str(config), "web1", "blog")
     assert again.returncode != 0

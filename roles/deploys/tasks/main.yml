@@ -62,3 +62,9 @@
     owner: root
     group: root
     mode: "0600"
+
+# An A/B test or a private copy that comes back months later starts with a new release.
+- name: Forget what ran for apps that no longer follow it (P4)
+  ansible.builtin.command: /usr/local/sbin/vps-deploy forget
+  register: __deploys_forgotten
+  changed_when: "'\"forgot\"' in __deploys_forgotten.stdout"

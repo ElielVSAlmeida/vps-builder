@@ -31,12 +31,30 @@ class State:
         tracks.setdefault(app.name, {})[tag] = track.as_json()
         self._write("tracks", tracks)
 
+    def forget_others(self, apps: list[App]) -> list[str]:
+        """What no app follows any more would be months old if it came back (P4).
+
+        Example: State(FILE).forget_others(apps) == ["blog:release-b"]
+        """
+        followed = {(app.name, tag) for app in apps for tag in app.tags}
+        tracks, forgotten = self._read("tracks"), []
+        for name, by_tag in tracks.items():
+            for tag, values in by_tag.items():
+                if (name, tag) in followed or not values["current"]:
+                    continue
+                by_tag[tag] = Track.parse(values).forget().as_json()
+                forgotten.append(f"{name}:{tag}")
+        if forgotten:
+            self._write("tracks", tracks)
+        return forgotten
+
     def kept_images(self, apps: list[App]) -> set[str]:
         """Everything that must stay on the server, as IMAGE@DIGEST (P5)."""
-        tracks = [self.track(app, tag) for app in apps for tag in app.tags]
-        kept = [(track.image, release) for track in tracks for release in track.kept]
-        kept += [(track.image, track.starting) for track in tracks if track.starting]
-        return {f"{image}@{release.digest}" for image, release in kept}
+        kept = set()
+        for track in [self.track(app, tag) for app in apps for tag in app.tags]:
+            releases = [*track.kept, track.current, track.starting]
+            kept |= {f"{track.image}@{found.digest}" for found in releases if found}
+        return kept
 
     def may_ask(self, host: str, now: datetime) -> bool:
         """False while a registry wants to be left alone."""

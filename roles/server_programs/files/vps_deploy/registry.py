@@ -96,8 +96,18 @@ class Registry:
             )
         reply = self._web.ask("GET", f"{realm}?{urlencode(details)}", basic)
         self._check(f"{image}: a token", reply)
-        body = json.loads(reply.body)
-        return {"Authorization": f"Bearer {body.get('token') or body['access_token']}"}
+        return {"Authorization": f"Bearer {self._token(image, reply.body)}"}
+
+    @staticmethod
+    def _token(image: str, body: str) -> str:
+        """Registries use either name. The body is not shown, because it may be a secret."""
+        try:
+            values = json.loads(body)
+            return values.get("token") or values["access_token"]
+        except (ValueError, KeyError, AttributeError) as error:
+            raise RegistryError(
+                f"{image}: the registry did not give a token, expected JSON with one"
+            ) from error
 
     @staticmethod
     def _check(what: str, answer: Answer) -> None:

@@ -15,8 +15,19 @@ from vps_deploy.state import State
 from vps_deploy.track import Track
 
 
+def refuse_unfinished(app: App, releases: dict[str, Release]) -> None:
+    """Docker Compose needs an image for every version, also to start only one of them."""
+    missing = [tag for tag in app.tags if tag not in releases]
+    if missing:
+        raise DeployError(
+            f"{app.name} has no release of {', '.join(missing)} yet. "
+            "Publish one, and run bin/apply again"
+        )
+
+
 def write_versions(app: App, releases: dict[str, Release]) -> None:
-    """Docker Compose fills these into compose.yml. Needs a release for every tag."""
+    """Docker Compose fills these into compose.yml."""
+    refuse_unfinished(app, releases)
     lines = [
         f"IMAGE_{version.service.upper().replace('-', '_')}="
         f"{app.image}@{releases[version.tag].digest}\n"
@@ -60,7 +71,7 @@ class Deploy:
         except BackupError as error:
             self._keep_log()
             problem = f"{error}{self._start_current()}"
-            self._save(self._track.fail())
+            self._save(self._track.fail(problem))
             raise DeployError(problem) from error
         self._save(self._track.succeed())
 
