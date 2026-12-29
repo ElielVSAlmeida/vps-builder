@@ -58,7 +58,9 @@ Copies are chosen by age and not by number, because [restic warns](https://resti
 
 ### Restoring
 
-`bin/restore` stops the app, moves its current data aside, loads the copy, checks it, starts the app and asks its health address. The old data stays in a folder next to it until the operator deletes it, so a restore of the wrong copy can be undone.
+`bin/restore` stops the app, moves its current data aside, loads the copy, checks it, starts the app and asks its health address. The old data stays in a folder next to it until the operator deletes it, so a restore of the wrong copy can be undone. When loading fails, the old data comes back by itself. When only the health address does not answer, the restored data stays, because an older copy can need a step of the app's own first.
+
+**A new server never overwrites the backups of a lost one.** It starts with empty databases, and copies of those would become the newest. So it does not copy an app that has backups from another server until the operator restores them or says to start fresh. The same goes for an app whose restore was cut off halfway.
 
 **After an attack that hid the backups,** the server's own key cannot see them any more. The operator makes a temporary key in the Backblaze account and copies the bucket as it was before the attack to a new one, with one `rclone` command. The guide has the steps, and a test runs the same command.
 
