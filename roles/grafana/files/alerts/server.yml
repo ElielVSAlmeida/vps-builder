@@ -65,3 +65,14 @@
   says: >-
     {{ $labels.server }} cannot find out about its {{ $labels.source }}, so alerts about that cannot
     arrive. To see why, run this on the server: sudo journalctl -u vps-metrics
+
+- name: Logs missing
+  source: metrics
+  # A server always has something to say: some of its programs run every minute.
+  query: sum by (server) (increase(loki_write_sent_entries_total[30m]))
+  below: 1
+  for: 0s
+  says: >-
+    No log line of {{ $labels.server }} reached Grafana for 30 minutes, so alerts about logins
+    cannot arrive. Look at Grafana Cloud whether this month's logs are used up, or run this on the
+    server: sudo journalctl -u alloy

@@ -43,11 +43,12 @@ prometheus.scrape "collector" {
 	forward_to      = [prometheus.relabel.collector.receiver]
 }
 
-// Of its hundreds of numbers about itself: the visits it counted below, and what was lost.
+// Of its hundreds of numbers about itself: the visits it counted below, and which log lines
+// arrived or were lost.
 prometheus.relabel "collector" {
 	rule {
 		source_labels = ["__name__"]
-		regex         = "web_.+|loki_process_dropped_lines_by_label_total|loki_write_dropped_entries_total|process_resident_memory_bytes"
+		regex         = "web_.+|loki_process_dropped_lines_by_label_total|loki_write_(dropped|sent)_entries_total|process_resident_memory_bytes"
 		action        = "keep"
 	}
 

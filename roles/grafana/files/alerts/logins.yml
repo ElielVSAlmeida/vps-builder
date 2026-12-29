@@ -9,9 +9,10 @@
 
 - name: Failed logins
   source: logs
-  # One line for each attempt that ended without a login.
+  # One line for each attempt that ended without a login. Not in "session", which only begins
+  # after one.
   query: >-
-    sum by (server) (count_over_time({unit="session"}
+    sum by (server) (count_over_time({unit="ssh.service"}
     |~ "(invalid|authenticating) user .+ \\[preauth\\]" [10m]))
   above: 4
   for: 0s
@@ -21,9 +22,14 @@
 
 - name: Wrong sudo passwords
   source: logs
+  # Whoever tries again at the same prompt is counted in one more line: "2 more
+  # authentication failures".
   query: >-
-    sum by (server) (count_over_time({unit="session"}
-    |= "pam_unix(sudo:auth): authentication failure" [10m]))
+    sum by (server) (sum_over_time({unit="session"}
+    |~ "pam_unix\\(sudo:auth\\): ([0-9]+ more )?authentication failure"
+    | regexp "sudo:auth\\): (?P<more>[0-9]+) more"
+    | label_format wrong="{{ if .more }}{{ .more }}{{ else }}1{{ end }}"
+    | unwrap wrong [10m]))
   above: 2
   for: 0s
   says: >-

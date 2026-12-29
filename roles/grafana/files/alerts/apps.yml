@@ -99,13 +99,15 @@
 
 - name: Long-term copy late
   source: metrics
-  query: max by (server) (time() - vps_archive_last_upload_seconds) / 3600
+  # Two steps: the server collects its logs, and uploads what it collected.
+  query: max by (server, step) (time() - vps_archive_last_success_seconds) / 3600
   above: 6
   for: 0s
   says: >-
-    The logs of {{ $labels.server }} were not uploaded for {{ printf "%.0f" $values.value.Value }}
-    hours, instead of 1. They wait on the server, so nothing is lost yet. To see why, run this on
-    the server: sudo journalctl -u vps-archive-upload
+    The long-term copy of the logs of {{ $labels.server }} is late: the step "{{ $labels.step }}"
+    last worked {{ printf "%.0f" $values.value.Value }} hours ago, instead of 1. The logs wait on
+    the server, but not forever. To see why, run this on the server:
+    sudo journalctl -u vps-archive-{{ $labels.step }}
 
 - name: Log lines left out
   source: metrics

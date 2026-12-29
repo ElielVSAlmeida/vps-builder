@@ -4,6 +4,7 @@ Needs the test machines: tests/vm/start
 """
 
 import json
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,7 @@ TROUBLE = {
     "Backup late": "The newest copy of blog (redis) on web1 is 12",
     "Never backed up": "There is no copy of blog (postgres) on web1",
     "Restore test failed": "could not load the backup of blog on web1",
-    "Long-term copy late": "The logs of web1 were not uploaded for 7 hours",
+    "Long-term copy late": 'the step "upload" last worked 7 hours ago',
     "Log lines left out": "blog on web1 wrote more than",
     "Strange login": "Someone logged in to web1",
     "Failed logins": "logins to web1 failed within 10 minutes",
@@ -46,7 +47,7 @@ TROUBLE = {
     "Certificate expires": "The certificate of shop.example.com on web1 expires in 5 days",
     "Token or key expires": "The cloudflare certificate of web1 expires in 5 days",
 }
-TRIED_ALONE = {"Still working", "Numbers missing", "No data"}
+TRIED_ALONE = {"Still working", "Numbers missing", "Logs missing", "No data"}
 # These wait for 10 minutes to an hour before they count. That Grafana waits is tried with
 # the others.
 IMPATIENT = (
@@ -99,7 +100,16 @@ STRANGE_LOGIN = """systemd-cat --identifier=sshd-session \
 FAILED_LOGINS = f"""for _ in 1 2 3 4 5 6; do
     ssh -o BatchMode=yes -o StrictHostKeyChecking=no stranger@{bench.TUNNEL} true; sleep 7
 done; true"""
-WRONG_PASSWORDS = "for _ in 1 2 3; do echo wrong | sudo -S -k true; done; true"
+# At one prompt, which the server's log counts in another way than three prompts.
+WRONG_PASSWORDS = r"printf 'wrong\nwrong\nwrong\n' | sudo -S -k true; true"
+DO_NOT_WAIT = "rule['for'] = '0s'"
+# Looks back 3 minutes instead of 30.
+LOOK_BACK_LESS = """ask = rule['data'][0]['model']
+ask['expr'] = ask['expr'].replace('[30m]', '[3m]')"""
+CHANGE_RULE = """import json, sys
+rule = json.load(sys.stdin)
+{change}
+print(json.dumps(rule))"""
 
 
 def from_outside(address: str) -> Any:
@@ -127,11 +137,11 @@ def text_of(subject: str) -> str:
     return " ".join((mail["Text"] or mail["HTML"]).split())
 
 
-def do_not_wait(rule: str) -> None:
-    change = "rule = json.load(sys.stdin); rule['for'] = '0s'; print(json.dumps(rule))"
+def change_rule(rule: str, change: str) -> None:
     ask = f'curl -sS --fail-with-body --user "{ADMIN}" {RULES}/{rule}'
+    program = shlex.quote(CHANGE_RULE.format(change=change))
     bench.outside(
-        f"""set -o pipefail; {ask} | python3 -c "import json, sys; {change}" |
+        f"""set -o pipefail; {ask} | python3 -c {program} |
         {ask} -X PUT -H 'Content-Type: application/json' --data @- >/dev/null"""
     ).check_returncode()
 
@@ -160,7 +170,7 @@ def trouble(watched_server: None) -> None:
     """Everything at once, because each email takes minutes."""
     bench.outside(f"curl -sS -X DELETE {MAILBOX}/messages").check_returncode()
     for rule in IMPATIENT:
-        do_not_wait(rule)
+        change_rule(rule, DO_NOT_WAIT)
     say("noise", times=20_000)
     bench.outside(FAILED_LOGINS)
     bench.ssh(bench.TUNNEL, WRONG_PASSWORDS, "alice", "alice-laptop")
@@ -220,6 +230,15 @@ def test_M1_numbers_that_are_missing_are_reported() -> None:
     bench.as_root("echo broken > /etc/vps-deploy/settings.json")
     text = text_of("Numbers missing on web1")
     assert "web1 cannot find out about its deploys" in text
+
+
+@pytest.mark.usefixtures("trouble")
+def test_M1_logs_that_do_not_arrive_are_reported() -> None:
+    """Otherwise the alerts about logins would be blind, and nobody would know."""
+    change_rule("vps-logs-missing", LOOK_BACK_LESS)
+    bench.outside("sudo systemctl stop loki").check_returncode()
+    text = text_of("Logs missing on web1")
+    assert "No log line of web1 reached Grafana" in text
 
 
 @pytest.mark.usefixtures("trouble")

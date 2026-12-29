@@ -60,7 +60,7 @@ They are files in this repo, and `bin/apply` sends them to Grafana from the oper
 | Backup late | The newest complete copy of any part is older than 45 minutes |
 | Never backed up | A part has no copy yet, 45 minutes after it was added |
 | Restore test failed | The monthly restore test could not load a copy |
-| Long-term copy late | The logs were not uploaded to the storage of the backups for 6 hours |
+| Long-term copy late | Collecting the logs, or uploading them to the storage of the backups, did not work for 6 hours |
 | Log lines left out | An app writes more than it may send to Grafana |
 | Certificate expires | Within 14 days |
 | Token or key expires | The registry token or the Cloudflare certificate, within 14 days |
@@ -68,6 +68,7 @@ They are files in this repo, and `bin/apply` sends them to Grafana from the oper
 | Server short of memory | It moves memory to and from the disk for 15 minutes in a row. Linux also parks a little there on servers with plenty of memory, which is no problem |
 | No data | Nothing from a server for 5 minutes |
 | Numbers missing | The server cannot find out about its containers, backups or releases for 10 minutes, so their alerts would be blind |
+| Logs missing | No log line of a server arrived for 30 minutes, for example because this month's logs are used up. The three alerts below would be blind |
 | Strange login | Any login through the provider's console or from an address that is no device in the config |
 | Failed logins | 5 in 10 minutes |
 | Wrong sudo passwords | 3 in 10 minutes |
