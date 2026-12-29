@@ -1,6 +1,6 @@
 # Design: Backups and recovery (phase 3, first half)
 
-Status: **draft, not approved** · 2026-12-28 · the risky parts are tried, see "Tried on the test server"
+Status: **approved** on 2026-12-29 · the risky parts are tried, see "Tried on the test server"
 
 Covers B1 to B6 and the backup part of S3 of [the PRD](../../PRD.md). Deploys (P1 to P7, C5, C6) get their own design after this one, because P6 needs a working backup before each deploy, and because real user data may only arrive once backups work.
 
@@ -14,7 +14,7 @@ If the server is lost, hacked or a person deletes the wrong thing, every app com
 
 ## What the operator does
 
-1. Once: creates a storage bucket at Backblaze B2 with one rule, "delete hidden files after 30 days", and a key for that bucket that cannot delete. The setup guide has the steps.
+1. Once: creates a storage bucket at Backblaze B2 with one rule, which deletes files 30 days after they were hidden, and a key for that bucket that cannot delete. The setup guide has the steps.
 2. Puts the key and a new backup password in the server's encrypted file, runs `bin/apply`, and adds the password to the offline copy (S3). **Without that password nobody can read the backups.**
 3. To bring back one app: `bin/restore ../my-servers web1 blog`, with a time if the newest copy is not the right one.
 4. To rebuild a lost server: rent a new one, change its address in `inventory.yml`, run `bin/apply`, then `bin/restore ../my-servers web1` for all apps, and point the domains to it.
@@ -44,13 +44,17 @@ An adaptor describes three more things: how to make a copy, how to load it into 
 
 [restic](https://restic.net) encrypts everything on the server and sends only what changed. It comes from Ubuntu's own packages, so security updates arrive at night. Each server has its own bucket, key and password, so one hacked server cannot read the backups of another.
 
-**The key can hide files, but not delete them.** At Backblaze, [removing a file by name only hides it](https://www.backblaze.com/docs/cloud-storage-s3-compatible-app-keys); deleting it for good needs a right that this key lacks. Hidden files are removed by the bucket's rule after 30 days, and the key cannot change that rule either.
+**The key can hide files, but not delete them.** At Backblaze, [removing a file by name only hides it](https://www.backblaze.com/docs/cloud-storage-s3-compatible-app-keys); deleting it for good needs a right that this key lacks. The bucket's rule deletes a file 30 days after it was **hidden**, and the key cannot change that rule either.
+
+**The 30 days are not the age of a backup.** A file that nobody hides stays for as long as a copy needs it. The rule must never go by the age of a file: new copies reuse files from old ones, so that would break them all. The setup guide names the exact setting, and the restore test every month would notice a wrong one.
 
 ### Cleaning up (B3, B4): a change to the PRD
 
 B3 says that old backups are removed every month from the operator's computer. **Instead, the server does it once a week** (approved by the owner on 2026-12-28; the PRD changes together with this design), because its cleanup only hides files too. The protection is the same: whoever takes over the server can hide backups in both cases, and in both cases they can be brought back for 30 days. What goes away is a monthly chore, and a second key that could really delete.
 
-Which copies stay does not change: 24 hourly, 7 daily and 4 weekly. They are chosen by age and not by number, because [restic warns](https://restic.readthedocs.io/en/stable/060_forget.html#security-considerations-in-append-only-mode) that an attacker can otherwise push out the good copies with empty ones.
+**12 monthly copies are new** (approved by the owner on 2026-12-29). With only 24 hourly, 7 daily and 4 weekly ones, the oldest copy was four weeks old, and a mistake that nobody noticed for longer was in all of them. They need little space, because unchanged data is stored once. The price is that personal data someone asked to delete stays in old copies for up to about 13 months, which belongs in the privacy policy of each app.
+
+Copies are chosen by age and not by number, because [restic warns](https://restic.readthedocs.io/en/stable/060_forget.html#security-considerations-in-append-only-mode) that an attacker can otherwise push out the good copies with empty ones.
 
 ### Restoring
 

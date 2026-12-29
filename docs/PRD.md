@@ -233,8 +233,8 @@ The focus is the containers that serve users. On the server itself, only resourc
 |---|---|
 | B1 | Databases and app files are backed up every 20 minutes, so one failed run still meets the 1-hour limit |
 | B2 | Backups are encrypted on the server and stored with a different provider |
-| B3 | The server's storage key cannot permanently delete backups; old ones are removed monthly from the operator's computer, so neither the server nor CI can delete them |
-| B4 | Retention: 24 hourly, 7 daily and 4 weekly copies |
+| B3 | The server's storage key can only hide backups, never delete them for good. The storage deletes hidden files after 30 days, by a rule the server cannot change. So the server cleans up old copies itself, and an attack on them can be undone for 30 days |
+| B4 | Retention: 24 hourly, 7 daily, 4 weekly and 12 monthly copies, so that a mistake noticed late can still be undone |
 | B5 | A restore test runs automatically every month |
 | B6 | A full rebuild on a new server is rehearsed before the first release, then every 3 months, and timed |
 
