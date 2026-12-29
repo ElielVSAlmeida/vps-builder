@@ -91,7 +91,7 @@ def test_C6_an_image_with_a_critical_flaw_is_not_released(
     bench.as_root(
         f"""set -e; docker pull --quiet {OLD_IMAGE}
         docker tag {OLD_IMAGE} example/old:1
-        printf 'FROM scratch\\nLABEL empty=yes\\n' | docker build --tag example/empty:1 -"""
+        printf 'FROM scratch\\nWORKDIR /empty\\n' | docker build --tag example/empty:1 -"""
     )
     code, said = script("scan example/empty:1", key="")
     assert code == 0, said
