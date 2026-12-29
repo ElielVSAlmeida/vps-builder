@@ -23,6 +23,14 @@
 - Python: typed, functions under 20 lines, everything outside the program behind a small class that tests can replace.
 - Commit messages are under 4 words and unsigned.
 
+## What was built differently
+
+- **Alerts and dashboards** are in `roles/grafana/files`, both as YAML, because the role is the only one that uses them. `monitoring/` does not exist.
+- **The web server's numbers** have the label `container` instead of `version`. The A/B version is part of the container's name.
+- **The long-term copy** is a program of its own, `vps_archive`, with the role `archive`. It shares only the storage with `vps_backup`. It collects every 5 minutes without a key or internet, and uploads once an hour.
+- **A restore never picks an archive,** because archives have another tag and the backup program looks only for its own.
+- **The load test** uses the test app `blog`, which is the same kind of program as the example app, and a server with 3 GB. It stops when 5% take longer than half a second.
+
 ## Names used everywhere
 
 **In `my-servers`,** for all servers together. Without `monitoring`, nothing of this is installed, and `bin/verify` says so:
