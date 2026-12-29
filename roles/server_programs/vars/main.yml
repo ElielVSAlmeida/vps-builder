@@ -1,0 +1,10 @@
+__server_programs_folder: /usr/local/lib/vps-builder
+
+# Each is a Python package in files/ and a command with dashes, such as vps-backup.
+__server_programs_packages: [vps_backup, vps_deploy]
+__server_programs_files: >-
+  {%- set found = [] -%}
+  {%- for package in __server_programs_packages -%}
+  {%- set _ = found.extend(lookup('ansible.builtin.fileglob', package ~ '/*.py', wantlist=True) | sort) -%}
+  {%- endfor -%}
+  {{ found }}

@@ -1,0 +1,70 @@
+# This run is about to change the same containers. The file counts for half an hour, so an
+# interrupted run does not stop deploys for good. timer.yml takes it away at the end.
+- name: Keep deploys away while this run changes the apps (P4)
+  ansible.builtin.file:
+    path: /run/vps-deploy.pause
+    state: touch
+    owner: root
+    group: root
+    mode: "0600"
+  changed_when: false # every run puts it there and takes it away
+
+# As long as the service may take. No module waits for a lock.
+- name: Wait until a deploy that is busy now is done
+  ansible.builtin.command: flock --timeout 1800 /run/vps-deploy.lock true
+  changed_when: false
+
+- name: Create its folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - /etc/vps-deploy
+    - "{{ __deploys_keys }}"
+    - /var/lib/vps-deploy
+
+# Must understand what the shared GitHub workflow signs, so both use the same version.
+# Ubuntu's package is a major version behind it.
+- name: Install the program that checks signatures (C5)
+  ansible.builtin.get_url:
+    url: https://github.com/sigstore/cosign/releases/download/v{{ __deploys_cosign_version }}/cosign-{{ __deploys_build.name }}
+    dest: /usr/local/bin/cosign
+    checksum: sha256:{{ __deploys_build.sha256 }}
+    owner: root
+    group: root
+    mode: "0755"
+  vars:
+    __deploys_build: "{{ __deploys_cosign_builds[ansible_facts.architecture] }}"
+  register: __deploys_cosign
+  until: __deploys_cosign is succeeded
+  retries: 3
+  delay: 5
+  when: __deploys_followers | length > 0
+
+- name: Write the public key of each app (C5)
+  ansible.builtin.copy:
+    content: "{{ item.release.key }}"
+    dest: "{{ __deploys_keys }}/{{ item.name }}.pub"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ __deploys_followers }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Write which releases each app follows (P2)
+  ansible.builtin.copy:
+    content: "{{ __deploys_settings | to_nice_json }}"
+    dest: /etc/vps-deploy/settings.json
+    owner: root
+    group: root
+    mode: "0600"
+
+# An A/B test or a private copy that comes back months later starts with a new release.
+- name: Forget what ran for apps that no longer follow it (P4)
+  ansible.builtin.command: /usr/local/sbin/vps-deploy forget
+  register: __deploys_forgotten
+  changed_when: "'\"forgot\"' in __deploys_forgotten.stdout"

@@ -138,10 +138,17 @@ def set_secret(
     config: Path, name: str, value: Any, where: str = SERVER_SECRETS
 ) -> None:
     """Set a value in an encrypted file. Example: set_secret(copy, "registry_logins", [])"""
-    file = config / where
-    sops = (".tools/sops", "--config", str(config / ".sops.yaml"))
     # "sops set" takes no lists.
-    run(*sops, "decrypt", "--in-place", str(file)).check_returncode()
-    values = {**yaml.safe_load(file.read_text()), name: value}
-    file.write_text(yaml.safe_dump(values, sort_keys=False))
-    run(*sops, "encrypt", "--in-place", str(file)).check_returncode()
+    run(*sops(config), "decrypt", "--in-place", str(config / where)).check_returncode()
+    values = yaml.safe_load((config / where).read_text())
+    write_secrets(config, where, {**values, name: value})
+
+
+def write_secrets(config: Path, where: str, values: dict[str, Any]) -> None:
+    """Make or replace an encrypted file of a config repo."""
+    (config / where).write_text(yaml.safe_dump(values, sort_keys=False))
+    run(*sops(config), "encrypt", "--in-place", str(config / where)).check_returncode()
+
+
+def sops(config: Path) -> tuple[str, ...]:
+    return (".tools/sops", "--config", str(config / ".sops.yaml"))

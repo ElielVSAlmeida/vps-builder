@@ -1,0 +1,130 @@
+# Tests, builds, scans, publishes and signs one app (P1). README.md shows how to call it.
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: Name of the app on the server, without .yml. The signature only counts for this one.
+        type: string
+        required: true
+      test:
+        description: Command that tests the app, such as "npm ci && npm test". It runs in the repo's main folder.
+        type: string
+        required: true
+      tag:
+        description: What the server follows, such as release, release-b or staging.
+        type: string
+        default: release
+      image:
+        description: Where the image goes, if not ghcr.io/OWNER/REPO.
+        type: string
+        default: ""
+      folder:
+        description: Where the Dockerfile is.
+        type: string
+        default: .
+      runner:
+        description: GitHub's machine. Use ubuntu-26.04-arm for a server with an ARM processor.
+        type: string
+        default: ubuntu-26.04
+    secrets:
+      signing_key:
+        description: Private key of the app. A pull request does not get it and does not need it.
+        required: false
+
+permissions: {}
+
+jobs:
+  # Runs the app's own code, and code of everyone the app depends on. So the key that
+  # decides what the server runs is never on this machine.
+  build:
+    name: Test, build, scan and publish
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # GitHub turns this into "read" for a pull request from a fork (S6)
+    outputs:
+      image: ${{ steps.names.outputs.image }}
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - name: Choose the name of the image
+        id: names
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          image=${IMAGE:-ghcr.io/$GITHUB_REPOSITORY}
+          echo "image=${image,,}" >> "$GITHUB_OUTPUT"
+      - name: Get the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+      - name: Test
+        working-directory: app
+        env:
+          TEST: ${{ inputs.test }}
+        run: bash -euo pipefail -c "$TEST"
+      - name: Build
+        working-directory: app
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          FOLDER: ${{ inputs.folder }}
+        run: |
+          docker build --pull --provenance=false --tag "$IMAGE:$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" "$FOLDER"
+      # After the tests, so that these cannot change it.
+      - name: Get the scripts of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: workflow
+          persist-credentials: false
+      - name: Scan the image (C6)
+        working-directory: app
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+        run: ../workflow/scan "$IMAGE:$GITHUB_SHA"
+      - name: Publish it, without the tag that the server follows
+        id: publish
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          docker push "$IMAGE:$GITHUB_SHA"
+          published=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
+          echo "digest=${published#*@}" >> "$GITHUB_OUTPUT"
+
+  sign:
+    name: Sign and release
+    needs: build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Get the scripts of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+      - name: Sign it, and point the tag to it (C5)
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          APP: ${{ inputs.app }}
+          TAG: ${{ inputs.tag }}
+          SIGNING_KEY: ${{ secrets.signing_key }}
+        run: ./sign "$IMAGE" "$DIGEST" "$APP" "$TAG" "$GITHUB_SHA"

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Starts the release of an app that ran before the current one (P5). Its data stays as it
+# is. Run it again to go back one more. The server keeps the last three.
+# Example: bin/rollback ../my-servers web1 blog
+# Example: bin/rollback ../my-servers web1 blog b     only version b of an A/B test
+set -euo pipefail
+
+usage() {
+    sed -n '2,5s/^# \{0,1\}//p' "$0" >&2
+    exit 2
+}
+
+# shellcheck source=bin/environment
+source "$(dirname "$0")/environment" "${1:-}"
+shift
+[[ $# -eq 2 || $# -eq 3 ]] || usage
+for name in "$@"; do
+    [[ $name != -* ]] || usage
+done
+
+ask=(--ask-become-pass)
+[[ -z ${ANSIBLE_BECOME_PASSWORD_FILE:-} ]] || ask=()
+
+answers=$(python3 -c '
+import json, sys
+names = ("server", "app", "version")
+print(json.dumps({f"rollback_{n}": v for n, v in zip(names, sys.argv[1:], strict=True)}))
+' "$1" "$2" "${3:-}")
+
+exec uv run --locked --project "$project" \
+    ansible-playbook "$project/playbooks/rollback.yml" --limit "$1" \
+    --extra-vars "$answers" "${ask[@]}"

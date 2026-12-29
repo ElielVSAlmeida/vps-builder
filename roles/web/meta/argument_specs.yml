@@ -7,6 +7,11 @@ argument_specs:
         elements: dict
         required: true
         description: The app files, checked and completed by app_config. Without any, Caddy is removed.
+      web_secrets:
+        type: dict
+        required: true
+        no_log: true
+        description: Values of each app's secrets, by app name. Only login_hash is used here (P9).
       web_image:
         type: str
         required: true

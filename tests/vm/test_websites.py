@@ -111,6 +111,31 @@ def test_W2_response_timeout_of_each_app_is_kept() -> None:
         ]
 
 
+def test_P4_a_page_that_crashes_the_app_is_asked_for_once() -> None:
+    """The web server only tries again while nothing answers, as during a deploy.
+
+    It used to ask 150 times, so one visit could keep an app down.
+    """
+    assert status(f"{BLOG}/crash") == "502"
+    assert report()["crashes"] == 1
+
+
+def ask_for_certificates_at_a_wrong_address(server: dict[str, Any]) -> None:
+    server["web_acme_directory"] = "two words"
+
+
+def test_W1_a_mistake_never_replaces_websites_that_work(tmp_path: Path) -> None:
+    """The running web server would refuse it, but not survive its next restart."""
+    config = bench.config_with(
+        tmp_path, "host_vars/web1/main.yml", ask_for_certificates_at_a_wrong_address
+    )
+    result = bench.apply("--tags", "apps", config=config)
+    assert result.returncode != 0
+    assert "Check the description of the websites" in result.stdout
+    bench.as_root("docker restart web-caddy-1")
+    assert bench.fetch(f"{BLOG}/healthz", "--fail", "--retry", "10").returncode == 0
+
+
 def use_direct_mode(server: dict[str, Any]) -> None:
     server["web_mode"] = "direct"
     del server["cloudflare_client_ca"]

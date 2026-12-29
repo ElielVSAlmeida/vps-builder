@@ -10,32 +10,11 @@
     group: root
     mode: "{{ item.mode }}"
   loop:
-    - {path: /usr/local/lib/vps-backup, mode: "0755"}
-    - {path: /usr/local/lib/vps-backup/vps_backup, mode: "0755"}
     - {path: /etc/vps-backup, mode: "0700"} # holds the key and the password
     - {path: /var/lib/vps-backup, mode: "0700"}
     - {path: /var/cache/vps-backup, mode: "0700"}
   loop_control:
     label: "{{ item.path }}"
-
-- name: Install the program that makes the copies
-  ansible.builtin.copy:
-    src: "{{ item }}"
-    dest: /usr/local/lib/vps-backup/vps_backup/{{ item | basename }}
-    owner: root
-    group: root
-    mode: "0644"
-  loop: "{{ lookup('ansible.builtin.fileglob', 'vps_backup/*.py', wantlist=True) | sort }}"
-  loop_control:
-    label: "{{ item | basename }}"
-
-- name: Make it a command
-  ansible.builtin.template:
-    src: vps-backup.j2
-    dest: /usr/local/sbin/vps-backup
-    owner: root
-    group: root
-    mode: "0755"
 
 - name: Trust the storage's own authority, for tests
   ansible.builtin.copy:

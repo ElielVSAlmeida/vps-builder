@@ -21,4 +21,4 @@ package = false
 
 [tool.pytest.ini_options]
 # tests/repo also tests the programs and helpers of these folders.
-pythonpath = ["tests/vm", "verify", "roles/backup/files"]
+pythonpath = ["tests/vm", "verify", "roles/server_programs/files"]

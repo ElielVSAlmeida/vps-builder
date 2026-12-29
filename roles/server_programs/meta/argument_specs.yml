@@ -1,0 +1,6 @@
+argument_specs:
+  main:
+    short_description: Installs the programs of this project that work on the server by themselves
+    description:
+      - They need no input here. The roles that use one write its settings and its timers.
+    options: {}

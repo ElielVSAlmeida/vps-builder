@@ -1,0 +1,30 @@
+- name: Install its units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - vps-deploy.service
+    - vps-deploy.timer
+  register: __deploys_units
+
+- name: Look for releases every minute, if an app has any (P2)
+  ansible.builtin.systemd_service:
+    name: vps-deploy.timer
+    daemon_reload: "{{ __deploys_units is changed }}"
+    state: "{{ __deploys_wanted_state }}"
+    enabled: "{{ __deploys_followers | length > 0 }}"
+  vars:
+    __deploys_wanted_state: >-
+      {{ 'stopped' if not __deploys_followers
+         else 'restarted' if __deploys_units is changed else 'started' }}
+  # A preview did not write the unit.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Let deploys start again
+  ansible.builtin.file:
+    path: /run/vps-deploy.pause
+    state: absent
+  changed_when: false # every run puts it there and takes it away

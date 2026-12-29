@@ -28,6 +28,7 @@ SERVER_SECRETS = "host_vars/web1/secrets.sops.yml"
 CONNECTED = "TASK [connection : "
 TOO_SHORT = token_hex(8)
 WRONG_KIND = "github_pat_" + token_hex(20)
+KEY_TEXT = token_hex(32)
 
 type Settings = dict[str, Any]
 type Change = Callable[[Settings], Any]
@@ -49,6 +50,32 @@ def login(registry: str = "ghcr.io", token: str = "ghp_" + token_hex(18)) -> Set
 def twin() -> Settings:
     """A second server that uses the bucket of the first one."""
     return {"backup_storage": {"url": f"s3:{make_config.STORAGE_BUCKET}"}}
+
+
+def key(half: str) -> str:
+    """Looks like one half of a signing key. Example: key("PUBLIC")"""
+    return f"-----BEGIN {half} KEY-----\n{KEY_TEXT}\n-----END {half} KEY-----\n"
+
+
+def release(**changed: Any) -> Settings:
+    return {"image": "ghcr.io/example/shop", "key": key("PUBLIC"), **changed}
+
+
+def follow(app: Settings, **changed: Any) -> None:
+    """Let an app follow releases instead of a fixed image."""
+    app.pop("image")
+    app["release"] = release(**changed)
+
+
+def split(
+    app: Settings, shares: dict[str, int], lower: bool = False, **settings: str
+) -> None:
+    """Start an A/B test. The settings go to each version."""
+    versions = [
+        {"name": name.lower() if lower else name, "share": share, **settings}
+        for name, share in shares.items()
+    ]
+    app["ab_test"] = {"name": "checkout", "versions": versions}
 
 
 def expired_certificate() -> str:
@@ -120,6 +147,72 @@ MISTAKES = {
         BLOG,
         lambda app: app["workers"]["mailer"].pop("memory"),
         ("blog.workers.mailer", "memory"),
+    ),
+    "C4_worker_named_like_a_version": Mistake(
+        BLOG,
+        lambda app: app["workers"].update({"web-b": app["workers"]["mailer"]}),
+        ("'blog'", "workers: web-b"),
+    ),
+    "C5_image_and_release": Mistake(
+        SHOP,
+        lambda app: app.update(release=release()),
+        ("mutually exclusive: image|release", "shop"),
+    ),
+    "C5_neither_image_nor_release": Mistake(
+        SHOP, lambda app: app.pop("image"), ("image, release", "shop")
+    ),
+    "C5_release_setting": Mistake(
+        SHOP, lambda app: follow(app, user=0), ("shop.release.user",)
+    ),
+    "C5_release_with_a_tag": Mistake(
+        SHOP,
+        lambda app: follow(app, image="ghcr.io/example/shop:latest"),
+        ("'shop'", "release.image: ghcr.io/example/shop:latest"),
+    ),
+    "C5_release_without_a_registry": Mistake(
+        SHOP,
+        lambda app: follow(app, image="example/shop"),
+        ("'shop'", "release.image: example/shop"),
+    ),
+    "C5_private_half_of_the_key": Mistake(
+        SHOP,
+        lambda app: follow(app, key=key("PRIVATE")),
+        ("release.key of app 'shop'", "cosign.pub", "make a new pair"),
+    ),
+    "P8_shares": Mistake(
+        SHOP,
+        lambda app: split(app, {"a": 80, "b": 10}),
+        ("'shop'", "ab_test.versions of 80 + 10", "100 together"),
+    ),
+    "P8_share_of_nobody": Mistake(
+        SHOP,
+        lambda app: split(app, {"a": 100, "b": 0}),
+        ("'shop'", "ab_test.versions.share: 0"),
+    ),
+    "P8_version_name": Mistake(
+        SHOP,
+        lambda app: split(app, {"a": 80, "one-page": 20}),
+        ("'shop'", "ab_test.versions.name: one-page"),
+    ),
+    "P8_same_version_twice": Mistake(
+        SHOP,
+        lambda app: split(app, {"a": 50, "A": 50}, lower=True),
+        ("'shop'", "ab_test.versions: a, a"),
+    ),
+    "P8_release_for_a_fixed_image": Mistake(
+        SHOP,
+        lambda app: split(app, {"a": 80, "b": 20}, follow="release-b"),
+        ("'shop'", "follow: release-b", "fixed image"),
+    ),
+    "P9_login_without_password": Mistake(
+        SHOP,
+        lambda app: app.update(login={"user": "owner"}),
+        ("'shop'", "login_hash", "shop.sops.yml"),
+    ),
+    "P9_password_in_the_app_file": Mistake(
+        SHOP,
+        lambda app: app.update(login={"user": "owner", "password": TOO_SHORT}),
+        ("shop.login.password",),
     ),
     "C4_worker_named_like_database": Mistake(
         BLOG,
@@ -286,9 +379,37 @@ def test_S10_a_wrong_token_is_not_printed(answers: dict[str, str]) -> None:
     assert WRONG_KIND not in answers["S10_token_that_github_refuses"]
 
 
-def test_C4_the_config_without_a_mistake_is_accepted(repo: ConfigRepo) -> None:
+def test_C5_a_private_key_is_not_printed(answers: dict[str, str]) -> None:
+    assert KEY_TEXT not in answers["C5_private_half_of_the_key"]
+
+
+def test_P9_a_hash_that_the_web_server_does_not_know_is_refused(
+    repo: ConfigRepo,
+) -> None:
+    """Such as the kind that "openssl passwd" makes. Otherwise nobody could log in."""
+    config = repo.copy("unusable-hash")
+    repo.change(config, BLOG, lambda app: app.update(login={"user": "owner"}))
+    wrong = "$6$" + TOO_SHORT
+    repo.change(config, SECRETS, lambda values: values.update(login_hash=wrong))
+    answer = repo.apply(config)
+    assert "login_hash of app 'blog' is not a bcrypt hash" in answer
+    assert "caddy hash-password" in answer
+    assert TOO_SHORT not in answer and CONNECTED not in answer
+
+
+def everything_new(app: Settings) -> None:
+    follow(app)
+    split(app, {"a": 80, "b": 20}, follow="release-b")
+
+
+@pytest.mark.parametrize("change", [lambda app: None, everything_new])
+def test_C4_the_config_without_a_mistake_is_accepted(
+    repo: ConfigRepo, change: Change
+) -> None:
     """Otherwise every test above could pass for the wrong reason."""
-    assert CONNECTED in repo.apply(repo.copy("correct"))
+    config = repo.copy(f"correct-{change.__name__.strip('<>')}")
+    repo.change(config, SHOP, change)
+    assert CONNECTED in repo.apply(config)
 
 
 def test_C4_a_file_with_another_ending_is_refused(repo: ConfigRepo) -> None:

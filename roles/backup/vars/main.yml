@@ -9,7 +9,7 @@ __backup_environment:
   AWS_ACCESS_KEY_ID: "{{ backup_storage.key_id }}"
   AWS_SECRET_ACCESS_KEY: "{{ backup_storage.key }}"
 
-# What roles/backup/files/vps_backup/settings.py reads.
+# What roles/server_programs/files/vps_backup/settings.py reads.
 __backup_settings:
   environment: >-
     {{ __backup_environment

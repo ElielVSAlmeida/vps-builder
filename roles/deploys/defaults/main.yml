@@ -1,0 +1,1 @@
+deploys_apps: "{{ app_config_apps }}"

@@ -1,6 +1,7 @@
 """The app that the tests run on web1. It reports what it can read, write and reach.
 
 /healthz              answers 200
+/crash                hangs up without an answer, like a program that dies
 /report?reach=H:P     JSON: its secrets, settings, visitor, and whether H:P accepts it
 """
 
@@ -35,10 +36,15 @@ def can_write(folder: str) -> bool:
 
 
 class Page(BaseHTTPRequestHandler):
+    crashes = 0
+
     def do_GET(self) -> None:
         url = urlparse(self.path)
         if url.path == "/healthz":
             return self.answer("ok")
+        if url.path == "/crash":
+            Page.crashes += 1
+            return None
         targets = parse_qs(url.query).get("reach", [])
         secrets = Path("/run/secrets")
         report = {
@@ -46,6 +52,11 @@ class Page(BaseHTTPRequestHandler):
             "site": "{X-Forwarded-Proto}://{X-Forwarded-Host}".format_map(self.headers),
             "secrets": {f.name: f.read_text() for f in secrets.glob("*")},
             "greeting": os.environ.get("GREETING"),
+            "test": os.environ.get("AB_TEST"),
+            "version": os.environ.get("AB_VERSION"),
+            "color": os.environ.get("COLOR"),
+            "login": self.headers.get("Authorization"),
+            "crashes": self.crashes,
             "writes": {name: can_write(name) for name in FOLDERS},
             "worker": HEARTBEAT.exists() and time.time() - HEARTBEAT.stat().st_mtime,
             "reaches": {target: can_reach(target) for target in targets},

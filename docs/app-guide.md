@@ -253,6 +253,7 @@ These eight are required. The rest is optional:
 
 | Setting | Example | Meaning |
 |---|---|---|
+| `release` | `{image: ghcr.io/YOU/blog, key: ...}` | Instead of `image`: new versions arrive by themselves, see below |
 | `command` | `[python3, app.py]` | Replaces `CMD` of the image. `ENTRYPOINT` stays |
 | `writable` | `[/data]` | Folders to keep. They live in `/srv/apps/blog/data` on the server |
 | `scratch` | `[/var/cache/blog]` | Writable, but in memory: it is lost at a restart and counts towards `memory`. `/tmp` is always there |
@@ -262,6 +263,8 @@ These eight are required. The rest is optional:
 | `workers` | `{mailer: {command: [...], memory: 128m, cpus: 0.25, processes: 50}}` | Background jobs, see part 4 |
 | `upload_limit` | `1MB` | Largest upload. 10MB if left out |
 | `response_timeout` | `30s` | How long a visitor waits for the first part of an answer. 60s if left out |
+| `ab_test` | `{name: checkout, versions: [...]}` | Shows visitors different versions, see below |
+| `login` | `{user: owner}` | Asks everyone for a password first, see "A private copy" below |
 
 If the app has secrets or databases, put the values in `apps/web1/blog.sops.yml`:
 
@@ -284,6 +287,81 @@ bin/verify ../my-servers
 ```
 
 `--tags apps` skips the hardening of the server, so it takes a few minutes less.
+
+### Let new versions arrive by themselves
+
+With a fixed `image`, every update means a new digest in the app file and another `bin/apply`. With `release`, the server looks every minute for a new version that you signed, and starts it:
+
+```yaml
+release:
+  image: ghcr.io/YOU/blog # without a tag or digest
+  key: | # the public half of the app's signing key
+    -----BEGIN PUBLIC KEY-----
+    ...
+    -----END PUBLIC KEY-----
+```
+
+GitHub makes and signs these versions, at every push to `main`. The file `deploy-workflow/README.md` in the `vps-builder` folder tells how to make the key and which workflow to add to the app's repo. Publish the first version before you run `bin/apply` with `release`. If that version does not start, publish a fixed one and run `bin/apply` again.
+
+- **Only what you signed runs.** The signature names the app, so the key of one app cannot release another. An older version is refused too.
+- **A backup comes first.** Then the new version has a minute to answer 200 at the health address. If it does not, the server starts the old one again and never tries that version a second time.
+- **Visitors wait a second or two** while the container is replaced. They see no error, as long as the app finishes the requests it already has when it is told to stop (SIGTERM).
+- **To go back by hand,** run `bin/rollback ../my-servers web1 blog` in the `vps-builder` folder. The app stays on that version until you publish a newer one.
+- **The database does not go back with it.** So every change to its tables must also work with the version before. To remove or rename a column, first publish a version that no longer uses it, and remove it in the next one.
+
+### Compare two versions with an A/B test
+
+An A/B test shows some visitors another version, so that you can measure which one works better:
+
+```yaml
+ab_test:
+  name: checkout
+  versions:
+    - {name: a, share: 80}
+    - {name: b, share: 20, environment: {CHECKOUT: one-page}}
+```
+
+- **The shares add up to 100.** Each new visitor gets a version at random. The cookie `ab_checkout` keeps them on it for 30 days.
+- **What differs is up to you:** a setting under `environment`, as here, or another release. For that, give the version `follow: release-b`, and it runs what you publish under the tag `release-b`.
+- **The app does the measuring.** It gets the variables `AB_TEST` (`checkout`) and `AB_VERSION` (`a` or `b`). Save both with every event, for example in ClickHouse, and compare them there. Save an ID for each visitor too: the version alone does not tell how many people there were.
+- **Workers get neither variable,** and do what the first version does. If a job has to know the visitor's version, the app writes it into the job.
+- **Both versions share the databases and files,** so both must work with the same tables. A bug in version b can also damage data that version a uses.
+- **Each version is a container of its own** and needs the app's `memory` again.
+- **Give style sheets and scripts names that change with their content,** as most build tools do. Cloudflare keeps such files for all visitors, so version b could otherwise get a file of version a.
+- **If a version stops,** its visitors see the first one until it is back. The app reports the version that really answered.
+- **Do not change the shares in the middle of a test.** Visitors who already have a version keep it, so the groups would no longer match the shares. Start a test with a new name instead.
+- **A person with two devices may see both versions.** If that matters, let the app choose by account instead.
+- **To end the test,** keep only the winner with `share: 100`, and run `bin/apply` again. Nobody gets a cookie then.
+- **To compare countries,** give each server its own versions. Be careful with the result: it also contains every other difference between the countries. Splitting visitors inside each country is more reliable.
+
+In the EU and some other places, the cookie and the measuring may need the visitor's consent.
+
+### A private copy to try things on
+
+A staging copy is an app of its own, with its own address, databases and passwords. Only people with the password see it. For the app `blog`, make `apps/web1/blog-staging.yml`:
+
+```yaml
+release:
+  image: ghcr.io/YOU/blog
+  key: | # the same as in blog.yml
+    ...
+  app: blog # whose signature it accepts
+  follow: staging # the tag it runs
+login: {user: owner}
+domains: [staging.example.com]
+# and the rest as in blog.yml, with less memory if that is enough
+```
+
+Make a hash of a long password on the server, and save it as `login_hash` in `apps/web1/blog-staging.sops.yml`:
+
+```sh
+sudo docker exec -it web-caddy-1 caddy hash-password
+```
+
+- **The app never sees this password.** Its own logins, if it has any, work as always, unless they use the header `Authorization`: the server removes that one. Programs that send this header, such as a phone app, cannot get in. Leave `login` out for those.
+- **To try an A/B test,** give the copy the same `ab_test`. Open `https://staging.example.com/.ab/b` to see version b, and `/.ab/a` to go back.
+- **To publish what you tried,** start the workflow `promote` by hand, and name the commit that you tried. The real app then gets exactly the same image, without a new build. See `deploy-workflow/README.md`.
+- **Never load real user data into it.** It is easier to make a mistake there.
 
 ## 6. An app that exists already
 
@@ -384,5 +462,7 @@ This app runs on a server built with vps-builder. `app-guide.md` has the rules; 
 - Databases are reached by name (`postgres:5432`, `redis:6379`, `clickhouse:8123`) as user `app`. Keep trying to connect.
 - In PostgreSQL, never create another database or user: only the database `app` is backed up. Write files under a temporary name, then rename them.
 - Background jobs are workers with their own command, never cron.
+- A push to `main` goes live by itself. Every change to tables must also work with the version before, and with every version of an A/B test that runs. Remove or rename a column only after a release that no longer uses it.
+- In an A/B test, save `AB_TEST`, `AB_VERSION` and an ID of the visitor with every event.
 - Prove a change with `docker compose up --build` and the checklist in part 5. If something needs a rule to be loosened, stop and ask.
 ```

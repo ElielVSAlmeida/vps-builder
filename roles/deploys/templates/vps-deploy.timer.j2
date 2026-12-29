@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Look for new releases of the apps, by itself
+
+[Timer]
+OnCalendar=minutely
+# Without this, systemd may wait up to another minute.
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

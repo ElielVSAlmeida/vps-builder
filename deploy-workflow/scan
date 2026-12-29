@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Stops a release whose image has a critical flaw that an update would fix.
+# Run it in the app's folder: Grype reads exceptions from the file .grype.yaml there.
+# Example: ./scan ghcr.io/example/blog:4f1b2c3
+set -euo pipefail
+
+# shellcheck source=tools
+source "$(dirname "$0")/tools"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+get_grype "$work"
+
+code=0
+"$work/grype" "docker:$1" --only-fixed --fail-on critical || code=$?
+case $code in
+0) ;;
+2) stop "The image has a critical flaw that has a fix. Update what the table above names, or the base image." ;;
+*) stop "The scan itself failed, so nobody knows whether the image is safe. Nothing was published." ;;
+esac

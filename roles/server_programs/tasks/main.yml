@@ -1,0 +1,28 @@
+- name: Create the folders of our own programs
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ [__server_programs_folder] + __server_programs_packages | map('regex_replace', '^', __server_programs_folder ~ '/') }}"
+
+- name: Install our own programs
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ __server_programs_folder }}/{{ item | dirname | basename }}/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ __server_programs_files }}"
+  loop_control:
+    label: "{{ item | dirname | basename }}/{{ item | basename }}"
+
+- name: Make each one a command
+  ansible.builtin.template:
+    src: command.j2
+    dest: /usr/local/sbin/{{ item | replace('_', '-') }}
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ __server_programs_packages }}"

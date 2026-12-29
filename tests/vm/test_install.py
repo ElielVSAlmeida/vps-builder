@@ -24,6 +24,8 @@ def test_A4_undo_timer_starts_before_ssh_and_the_tunnel_restart() -> None:
 
 
 def test_H6_verify_passes_after_install_and_restart() -> None:
+    # The saved server can be hours old by now, and then its last backup is too.
+    bench.as_root("vps-backup copy")
     result = bench.verify()
     assert result.returncode == 0, result.stdout[-3000:]
 

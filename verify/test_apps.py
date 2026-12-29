@@ -61,25 +61,28 @@ def test_C4_exactly_the_containers_in_the_config_run(
 def test_C4_every_app_says_it_is_ready(
     server: Server, containers: dict[str, Container], apps: list[App]
 ) -> None:
-    for app in apps:
-        networks = containers[app.main_container]["NetworkSettings"]["Networks"]
+    for app, website in [(app, name) for app in apps for name in app.websites]:
+        networks = containers[website]["NetworkSettings"]["Networks"]
         address = networks[f"app-{app.name}_edge"]["IPAddress"]
         url = f"http://{address}:{app.settings['port']}{app.settings['health']}"
         headers = f"-H 'Host: {app.domains[0]}' -H 'X-Forwarded-Proto: https'"
         status = server.as_operator(
             f"curl -s -m 10 -o /dev/null -w '%{{http_code}}' {headers} '{url}' || true"
         )
-        assert status == "200", f"{app.name} answers {status} on {url}"
+        assert status == "200", f"{website} answers {status} on {url}"
 
 
 def test_C2_no_container_sees_the_docker_socket_or_the_server(
-    containers: dict[str, Container],
+    containers: dict[str, Container], apps: list[App]
 ) -> None:
     broken = {}
+    # Not taken from the name: both parts of app-blog-web-b-1 may have a dash.
+    owned = {name: f"/srv/apps/{app.name}/" for app in apps for name in app.containers}
+    owned[WEB_SERVER] = "/srv/caddy/"
     for name, container in containers.items():
-        own = "/srv/caddy/" if name == WEB_SERVER else f"/srv/apps/{app_of(name)}/"
+        own = owned.get(name)
         for mount in container["Mounts"]:
-            if mount["Type"] != "bind" or not mount["Source"].startswith(own):
+            if mount["Type"] != "bind" or not (own and mount["Source"].startswith(own)):
                 broken[name] = mount.get("Source") or mount
         host = container["HostConfig"]
         if "host" in (
@@ -90,11 +93,6 @@ def test_C2_no_container_sees_the_docker_socket_or_the_server(
         ):
             broken[name] = "shares a namespace with the server"
     assert_none(broken, "containers may only see folders of their own app (C2)")
-
-
-def app_of(container: str) -> str:
-    """app-blog-web-1 belongs to blog. No worker or database has a dash and "web" in it."""
-    return container.removeprefix("app-").rsplit("-", 2)[0]
 
 
 def test_C3_containers_have_no_extra_rights(containers: dict[str, Container]) -> None:
@@ -192,7 +190,7 @@ def ports_of(container: Container, name: str, apps: list[App]) -> set[str]:
     """What its image says, and for an app also its file: many images say nothing."""
     exposed = container["Config"].get("ExposedPorts") or {}
     said = {port.split("/")[0] for port in exposed if port.endswith("/tcp")}
-    return said | {str(a.settings["port"]) for a in apps if a.main_container == name}
+    return said | {str(a.settings["port"]) for a in apps if name in a.websites}
 
 
 def test_N6_containers_of_one_app_are_out_of_reach_of_others(
@@ -210,7 +208,7 @@ def test_N6_containers_of_one_app_are_out_of_reach_of_others(
     from_server = server.as_root(knock_on(list(targets), "sh"))
     reachable = [t for t in targets if f"open {t}" in from_server.splitlines()]
     tried = {targets[target] for target in reachable}
-    needed = {app.main_container for app in apps}
+    needed = {website for app in apps for website in app.websites}
     assert needed <= tried, f"NOT TESTED: the server cannot reach {needed - tried}"
     assert reachable, "NOT TESTED: the server itself reaches none of them"
     with probe.container(server) as stranger:

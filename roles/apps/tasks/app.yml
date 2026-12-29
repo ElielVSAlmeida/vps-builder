@@ -24,6 +24,26 @@
   loop_control:
     label: "{{ item.path }}"
 
+# Before its description, because Docker cannot even remove an app whose description needs
+# an image that nobody chose. Only for an app without a version that works. Otherwise the
+# server decides which one runs, or every bin/apply would bring an old one back (P4).
+- name: Choose the version to start with (P2, C5)
+  ansible.builtin.command: /usr/local/sbin/vps-deploy prepare {{ __apps_app.name }}
+  register: __apps_version
+  changed_when: "'\"created\"' in __apps_version.stdout"
+  failed_when: false # the next step says why
+  when: __apps_app.release | length > 0
+
+- name: Stop if there is no release that may run (C5)
+  ansible.builtin.assert:
+    that: __apps_version.rc == 0
+    fail_msg: >-
+      App '{{ __apps_app.name }}' has no version to start with. If its repo never published a
+      release, push to its main branch first. The error was:
+      {{ (__apps_version.stdout_lines | last | default('{}', true) | from_json).reason | default(__apps_version.stderr, true) }}
+    quiet: true
+  when: __apps_app.release | length > 0 and not ansible_check_mode
+
 - name: Write its secrets (S2)
   ansible.builtin.copy:
     content: "{{ apps_secrets[__apps_app.name][item.secret] | string }}"
@@ -71,6 +91,12 @@
     file: start.yml
     apply: {tags: [apps]}
   when: not (ansible_check_mode and __apps_description is changed)
+
+# Only now, because a first release that does not work has to make room for a fixed one (P4).
+- name: Remember that its version works (P5)
+  ansible.builtin.command: /usr/local/sbin/vps-deploy confirm {{ __apps_app.name }}
+  changed_when: false # it only notes what the last step saw
+  when: __apps_app.release | length > 0
 
 - name: Remove secrets that it no longer has (S2)
   ansible.builtin.file:

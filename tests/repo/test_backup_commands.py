@@ -173,7 +173,7 @@ def test_B5_a_program_that_is_told_to_stop_still_cleans_up() -> None:
         "try: os.kill(os.getpid(), signal.SIGTERM)\n"
         "finally: print('cleaned')"
     )
-    folder = str(PROJECT / "roles/backup/files")
+    folder = str(PROJECT / "roles/server_programs/files")
     done = subprocess.run(
         [sys.executable, "-c", program],
         env={"PYTHONPATH": folder, "PYTHONDONTWRITEBYTECODE": "1"},

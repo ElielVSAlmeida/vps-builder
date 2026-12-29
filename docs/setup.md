@@ -257,6 +257,8 @@ You can go back 24 hours by the hour, 7 days by the day, 4 weeks by the week and
 
 [app-guide.md](app-guide.md) tells how to prepare the app and describe it in `my-servers`.
 
+To let new versions of your apps arrive by themselves, do this once: make a public repo on GitHub, such as `YOU/deploy-workflow`, and put the contents of the folder `deploy-workflow` from here into it. Its [README](../deploy-workflow/README.md) tells what each app needs. GitHub never gets access to the server: the server looks for new versions itself, and only runs what was signed with the app's own key.
+
 ## Bring data back
 
 ```sh
@@ -331,6 +333,9 @@ Whoever takes over the server can hide the backups, but not delete them. Backbla
 | Remove an app | Delete its files and run the same. Its data stays in `/srv/apps/NAME/data` on the server until you delete it there |
 | Rename an app | The server sees a new app with an empty database. Remove the old one first. Then, as root on the server, run `mv /srv/apps/OLD /srv/apps/NEW`, and add the app under its new name |
 | Get a new version of `vps-builder` | Update that folder, then run `bin/apply ../my-servers` once **without** `--tags`, so that the server gets all of it |
+| Go back to the version of an app from before | `bin/rollback ../my-servers web1 blog`. Add `b` for only that version of an A/B test. The data stays as it is |
+| See which versions run | Run `sudo vps-deploy list` on the server |
+| Replace the signing key of an app | Make a new pair as in [deploy-workflow](../deploy-workflow/README.md). Put the public half in the app's file and run `bin/apply ../my-servers --tags apps`. Then replace `SIGNING_KEY` on GitHub and release a new version. Until then `bin/verify` fails, because the old key signed what is running |
 | Change the password of an app or database | `sops apps/web1/blog.sops.yml`, then run the same. Only the containers that use it restart |
 | Add or remove a device or person | Change `group_vars/all.yml` and run `bin/apply`. A new person also needs a password hash |
 | Replace your own SSH key | See below |

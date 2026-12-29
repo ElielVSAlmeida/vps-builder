@@ -23,8 +23,24 @@ class App:
         return self.settings["domains"]
 
     @property
-    def main_container(self) -> str:
-        return f"app-{self.name}-web-1"
+    def release(self) -> dict[str, Any]:
+        """Empty for an app with a fixed image."""
+        return self.settings.get("release") or {}
+
+    @property
+    def has_login(self) -> bool:
+        """Whether strangers are kept out, as on a staging copy (P9)."""
+        return bool(self.settings.get("login"))
+
+    @property
+    def websites(self) -> list[str]:
+        """What visitors reach, one container for each version of an A/B test (P8).
+
+        Example: ["app-blog-web-1", "app-blog-web-b-1"]
+        """
+        others = (self.settings.get("ab_test") or {}).get("versions", [])[1:]
+        services = ["web", *(f"web-{version['name']}" for version in others)]
+        return [f"app-{self.name}-{service}-1" for service in services]
 
     @property
     def databases_by_need(self) -> dict[str, str]:
@@ -47,7 +63,7 @@ class App:
     def containers(self) -> set[str]:
         workers = self.settings.get("workers") or ()
         own = {f"app-{self.name}-{worker}-1" for worker in workers}
-        return {*own, *self.databases, self.main_container}
+        return {*own, *self.databases, *self.websites}
 
 
 def read_all(folder: Path) -> list[App]:

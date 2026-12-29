@@ -26,13 +26,15 @@
   loop_control:
     label: "{{ item.name }}"
 
+# Under another name, until the web server's own program has checked it.
 - name: Describe the websites (W1, W2)
   ansible.builtin.template:
     src: Caddyfile.j2
-    dest: /srv/caddy/config/Caddyfile
+    dest: /srv/caddy/config/Caddyfile.new
     owner: "{{ web_user_offset + 1000 }}"
     group: "{{ web_user_offset + 1000 }}"
     mode: "0400"
+  no_log: true # the hash of a password may be in it, or in the old one that a diff shows (P9)
 
 - name: Describe its container (D7)
   ansible.builtin.template:
@@ -53,6 +55,36 @@
   retries: 3
   delay: 5
   when: not (ansible_check_mode and __web_description is changed)
+
+# With a mistake in this file, every website would be gone after the next restart. In a
+# container of its own, because on a new server there is no other one yet.
+- name: Check the description of the websites
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - --file=/srv/caddy/compose.yml
+      - run
+      - --rm
+      - --no-deps
+      - --no-TTY
+      - caddy
+      - caddy
+      - validate
+      - --config=/etc/caddy/Caddyfile.new
+      - --adapter=caddyfile
+  changed_when: false # it only looks
+
+- name: Use it from now on
+  ansible.builtin.copy:
+    src: /srv/caddy/config/Caddyfile.new
+    dest: /srv/caddy/config/Caddyfile
+    remote_src: true
+    owner: "{{ web_user_offset + 1000 }}"
+    group: "{{ web_user_offset + 1000 }}"
+    mode: "0400"
+  no_log: true # as above
+  when: not ansible_check_mode # a preview did not write the new one
 
 - name: Start it
   community.docker.docker_compose_v2:

@@ -38,6 +38,7 @@ When a lint, test or `verify` command is added, write the exact command here in 
 - Only the apps, a few minutes faster: `bin/apply CONFIG_FOLDER --tags apps`
 - Only `verify`: `bin/verify CONFIG_FOLDER`
 - Replace the data of an app, or of all apps, with a backup: `bin/restore CONFIG_FOLDER SERVER [APP]`
+- Go back to the release of an app from before: `bin/rollback CONFIG_FOLDER SERVER APP [VERSION]`
 
 Never commit with `--no-verify`.
 
