@@ -27,6 +27,10 @@ ASK = """echo 'GET https://{site}/healthz' | sudo vegeta attack -rate={rate} \
     -cert=/etc/internet/zone.crt -key=/etc/internet/zone.key \
     -connect-to={site}:443:{server}:443 | vegeta report -type=json"""
 PGBENCH = "docker exec app-blog-postgres-1 pgbench --username=app"
+# Like an app that hangs in a loop. Even 800 visits a second did not keep blog busy.
+USE_ALL_PROCESSORS = """for _ in 1 2 3 4; do
+    docker exec --detach app-blog-web-1 timeout 40 python3 -c 'while True: pass'
+done"""
 
 TARGET_RATE, TARGET_MS = 50, 300  # PRD, section 4
 RATES = (50, 100, 200, 400, 800)
@@ -110,10 +114,11 @@ def test_R5_visits_that_the_smallest_server_can_take() -> None:
 
 @pytest.mark.usefixtures("loaded_server")
 def test_R1_a_busy_app_does_not_slow_down_the_others() -> None:
+    bench.as_root(USE_ALL_PROCESSORS)
     with ThreadPoolExecutor() as both:
-        busy = both.submit(visit, 0.5, RATES[-1], 30)
-        page_ms, answered = ask_for_pages("shop.example.com", rate=5, seconds=25)
-        crowd = busy.result()
-    assert not crowd.is_fine, f"NOT TESTED: blog was not busy: {crowd}"
+        busy = both.submit(ask_for_pages, "blog.example.com", 100, 20)
+        page_ms, answered = ask_for_pages("shop.example.com", rate=5, seconds=20)
+        blog_ms, _ = busy.result()
+    assert blog_ms > TOO_SLOW_MS, f"NOT TESTED: blog only took {blog_ms:.0f} ms"
     assert answered == 1.0, "shop did not answer while blog was busy"
     assert page_ms < TOO_SLOW_MS, f"shop took {page_ms:.0f} ms while blog was busy"
