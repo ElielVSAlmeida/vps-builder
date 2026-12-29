@@ -112,5 +112,8 @@ def wait_until_running(digest: str, seconds: int, service: str = "web") -> float
 
 
 def look_now() -> None:
-    """What the timer does every minute. The service fails when a release is refused."""
+    """What the timer does every minute. The service fails when a release is refused.
+
+    While it is busy, this waits until it is done and has written down how it went.
+    """
     bench.as_root("systemctl start vps-deploy.service || true")

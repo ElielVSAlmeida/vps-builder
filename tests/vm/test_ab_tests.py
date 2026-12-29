@@ -86,7 +86,8 @@ def test_P8_a_broken_release_of_one_version_leaves_the_other_alone(
             visits(BLOG, 5, *IN_B)
             visits(BLOG, 5, *IN_A)
         print(f"back after {back.result():.0f}s")
-    problem = releases.remembered("release-b")["problem"]
+    releases.look_now()
+    problem =releases.remembered("release-b")["problem"]
     assert "web-b did not answer 200 at /healthz" in problem
     assert releases.remembered("release")["problem"] is None
     assert bench.as_root(started) == before, "version a was replaced too"
