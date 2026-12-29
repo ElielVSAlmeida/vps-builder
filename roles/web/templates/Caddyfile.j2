@@ -79,6 +79,10 @@ https:// {
 		# visitor sent. Many frameworks build the links in their emails from them.
 		header_up X-Forwarded-Host {host}
 		header_up X-Forwarded-Proto {scheme}
+		# A deploy replaces the container, which takes about two seconds. Visitors wait
+		# that long, instead of seeing an error (P4).
+		lb_try_duration 15s
+		lb_try_interval 100ms
 		transport http {
 			response_header_timeout {{ app.response_timeout }}
 		}

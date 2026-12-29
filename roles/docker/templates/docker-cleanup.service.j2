@@ -4,4 +4,5 @@ Description=Remove images that no container uses
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/docker image prune --all --force
+# Not "docker image prune --all", which would also delete the releases to go back to (P5).
+ExecStart=/usr/local/sbin/vps-deploy clean

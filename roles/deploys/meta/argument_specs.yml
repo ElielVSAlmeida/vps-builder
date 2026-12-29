@@ -1,0 +1,21 @@
+argument_specs:
+  main:
+    short_description: Lets apps follow the signed releases of their repo (P2, P4, P7, C5)
+    description:
+      - >-
+        Runs before the apps start, because it chooses the first version. The timer only starts
+        with the tasks in timer.yml, at the end of the run.
+    options:
+      deploys_apps:
+        type: list
+        elements: dict
+        required: true
+        description: The app files, checked and completed by app_config.
+  timer:
+    short_description: Looks for new releases every minute, from now on (P2)
+    options:
+      deploys_apps:
+        type: list
+        elements: dict
+        required: true
+        description: The app files, checked and completed by app_config.

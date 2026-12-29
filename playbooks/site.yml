@@ -35,6 +35,7 @@
     # The defaults are for --tags access. It skips docker, but still checks the input of these.
     - {role: registries, tags: [apps], when: docker_is_ready | default(false)}
     - {role: server_programs, tags: [apps], when: docker_is_ready | default(false)}
+    - {role: deploys, tags: [apps], when: docker_is_ready | default(false)}
     - {role: apps, tags: [apps], when: docker_is_ready | default(false)}
     - {role: web, tags: [apps], when: docker_is_ready | default(false)}
     - {role: old_apps, tags: [apps], when: docker_is_ready | default(false)}
@@ -43,6 +44,15 @@
       when: docker_is_ready | default(false) and backup_storage is defined
 
   post_tasks:
+    # The role kept them away until here.
+    - name: Let deploys start again
+      ansible.builtin.include_role:
+        name: deploys
+        tasks_from: timer
+        apply: {tags: [apps]}
+      tags: [apps]
+      when: docker_is_ready | default(false)
+
     # Not import_role: that puts a second copy of the role's handler after the restart of the
     # tunnel, and Ansible then uses that one.
     - name: Note that this run reached its end

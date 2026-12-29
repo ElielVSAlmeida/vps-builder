@@ -1,0 +1,21 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Look for new releases of the apps, and deploy them
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vps-deploy check
+# Longer than its own limits for a download and a backup together.
+TimeoutStartSec=30min
+# Where Docker and cosign look for the registry logins.
+Environment=HOME=/root
+# It runs every minute. This keeps its own messages, and drops "Starting" and "Finished".
+SyslogLevel=notice
+LogLevelMax=notice
+# It changes which version runs, and makes a backup before that.
+ProtectSystem=strict
+ReadWritePaths=/run /srv/apps /var/lib/vps-deploy /var/lib/vps-backup /var/cache/vps-backup
+PrivateTmp=true
+NoNewPrivileges=true

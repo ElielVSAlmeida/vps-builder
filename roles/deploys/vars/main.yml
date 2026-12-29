@@ -1,0 +1,25 @@
+__deploys_keys: /etc/vps-deploy/keys
+
+# Checks signatures. To change the version, take the checksums from cosign_checksums.txt of
+# that release on GitHub.
+__deploys_cosign_version: 3.1.7
+__deploys_cosign_builds:
+  x86_64: {name: linux-amd64, sha256: 51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe}
+  aarch64: {name: linux-arm64, sha256: c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977}
+
+# Apps with a fixed image never change by themselves.
+__deploys_followers: "{{ deploys_apps | selectattr('release') | list }}"
+
+# What roles/server_programs/files/vps_deploy/settings.py reads.
+__deploys_settings:
+  apps: >-
+    {%- set apps = [] -%}
+    {%- for app in __deploys_followers -%}
+    {%- set _ = apps.append({
+          'name': app.name, 'image': app.release.image, 'signed_for': app.release.app,
+          'key_file': __deploys_keys ~ '/' ~ app.name ~ '.pub',
+          'versions': [{'name': '', 'service': 'web', 'tag': app.release.follow}],
+          'workers': app.workers | list, 'port': app.port, 'health': app.health,
+          'domain': app.domains[0]}) -%}
+    {%- endfor -%}
+    {{ apps }}

@@ -65,6 +65,25 @@
     mode: "0600"
   register: __apps_description
 
+# Only for an app without a version. Otherwise the server decides which one runs, or every
+# bin/apply would bring an old one back (P4).
+- name: Choose the version to start with (P2, C5)
+  ansible.builtin.command: /usr/local/sbin/vps-deploy prepare {{ __apps_app.name }}
+  register: __apps_version
+  changed_when: "'\"created\"' in __apps_version.stdout"
+  failed_when: false # the next step says why
+  when: __apps_app.release | length > 0
+
+- name: Stop if there is no release that may run (C5)
+  ansible.builtin.assert:
+    that: __apps_version.rc == 0
+    fail_msg: >-
+      App '{{ __apps_app.name }}' has no version to start with. If its repo never published a
+      release, push to its main branch first. The error was:
+      {{ (__apps_version.stdout_lines | last | default('{}', true) | from_json).reason | default(__apps_version.stderr, true) }}
+    quiet: true
+  when: __apps_app.release | length > 0 and not ansible_check_mode
+
 # A preview did not write the new description, so there is nothing to compare.
 - name: Start it
   ansible.builtin.include_tasks:

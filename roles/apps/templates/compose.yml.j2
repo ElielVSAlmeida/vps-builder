@@ -12,9 +12,13 @@
 {{ __apps_files.files | selectattr('path', 'in', __apps_files_to_keep)
    | selectattr('path', 'match', __apps_folder ~ '/' ~ folder ~ '/') | sort(attribute='path') | map(attribute='mtime') | join(' ') | hash('sha256') }}
 {%- endmacro %}
+{# With releases, the server decides which version runs. vps-deploy writes it to .env (P4). #}
+{% macro image(part) %}
+{{ '"${IMAGE_WEB:?vps-deploy has not chosen a version}"' if part.release | default({}) else text(part.image) }}
+{%- endmacro %}
 {# What every container gets, whatever the app file says. #}
 {% macro restricted(part) %}
-    image: {{ text(part.image) }}
+    image: {{ image(part) }}
     user: "{{ part.user }}:{{ part.user }}"
     read_only: true
     cap_drop: [ALL]
