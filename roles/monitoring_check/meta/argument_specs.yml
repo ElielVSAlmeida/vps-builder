@@ -28,3 +28,7 @@ argument_specs:
         required: true
         no_log: true
         description: Private address that Grafana calls while it works.
+      monitoring_check_apps:
+        type: str
+        required: true
+        description: The folder of the config repo with a folder of app files for each server.

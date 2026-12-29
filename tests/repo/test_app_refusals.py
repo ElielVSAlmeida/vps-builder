@@ -315,6 +315,11 @@ MISTAKES = {
         lambda values: values["monitoring"]["logs"].update(url="https://example.com"),
         ("no usable monitoring.logs.url", "/loki/api/v1/push"),
     ),
+    "M3_unknown_word_for_the_outside_check": Mistake(
+        SHOP,
+        lambda app: app.update(outside_check="always"),
+        ("outside_check", "every_minute"),
+    ),
 }
 
 
@@ -398,6 +403,19 @@ def test_S10_a_wrong_token_is_not_printed(answers: dict[str, str]) -> None:
 
 def test_M2_a_wrong_token_is_not_printed(answers: dict[str, str]) -> None:
     assert OWNER_TOKEN not in answers["M2_powerful_token_for_the_servers"]
+
+
+def test_M3_a_third_important_website_is_refused(repo: ConfigRepo) -> None:
+    config = repo.copy("important-websites")
+    for file in (BLOG, SHOP):
+        repo.change(config, file, lambda app: app.update(outside_check="every_minute"))
+    third = yaml.safe_load((config / SHOP).read_text())
+    third["domains"] = ["third.example.com"]
+    (config / "apps/web1/third.yml").write_text(yaml.safe_dump(third))
+    answer = repo.apply(config)
+    assert "web1/blog.yml, web1/shop.yml, web1/third.yml" in answer
+    assert "at most 2 on all servers together" in answer
+    assert CONNECTED not in answer
 
 
 def test_C5_a_private_key_is_not_printed(answers: dict[str, str]) -> None:

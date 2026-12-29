@@ -28,6 +28,7 @@ __app_config_app_spec:
   response_timeout: {type: str}
   ab_test: {type: dict}
   login: {type: dict}
+  outside_check: {type: str, choices: [every_minute]}
 # Either a fixed image, or releases that the server follows by itself (P2).
 __app_config_image_or_release:
   mutually_exclusive: [[image, release]]

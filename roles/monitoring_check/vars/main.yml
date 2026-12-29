@@ -5,6 +5,7 @@ __monitoring_check_values:
   monitoring.logs.user: "{{ (monitoring_check_settings.logs | default({}, true)).user | default('') }}"
   monitoring.grafana_url: "{{ monitoring_check_settings.grafana_url | default('') }}"
   monitoring.checks_url: "{{ monitoring_check_settings.checks_url | default('') }}"
+  monitoring.checks_from: "{{ monitoring_check_settings.checks_from | default('') }}"
   monitoring.email: "{{ monitoring_check_settings.email | default('') }}"
   monitoring_server_token: "{{ monitoring_check_server_token }}"
   monitoring_grafana_token: "{{ monitoring_check_grafana_token }}"
@@ -27,6 +28,9 @@ __monitoring_check_rules:
   monitoring.checks_url:
     pattern: '^https://\S*[^/\s]$'
     expected: the address of the API of Synthetic Monitoring without a / at the end
+  monitoring.checks_from:
+    pattern: '^[A-Z][a-z][A-Za-z ]*$'
+    expected: a city from which Grafana checks your websites, such as Frankfurt
   monitoring.email: {pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$', expected: the email address for alerts}
   # A server that has this one by mistake could switch off its own alerts.
   monitoring_server_token:

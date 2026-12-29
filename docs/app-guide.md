@@ -266,6 +266,7 @@ These eight are required. The rest is optional:
 | `response_timeout` | `30s` | How long a visitor waits for the first part of an answer. 60s if left out |
 | `ab_test` | `{name: checkout, versions: [...]}` | Shows visitors different versions, see below |
 | `login` | `{user: owner}` | Asks everyone for a password first, see "A private copy" below |
+| `outside_check` | `every_minute` | Only matters with three or more websites: this one stays one of the two that are checked from the internet every minute. The others are checked less often |
 
 If the app has secrets or databases, put the values in `apps/web1/blog.sops.yml`:
 

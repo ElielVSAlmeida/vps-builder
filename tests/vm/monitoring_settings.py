@@ -16,6 +16,7 @@ def fresh() -> Settings:
             "email": "owner@example.com",
             "grafana_url": "https://localhost:2300",
             "checks_url": "https://localhost:2300/checks",
+            "checks_from": "Frankfurt",
             "metrics": {"url": f"{SENDING}/api/prom/push", "user": "1"},
             "logs": {"url": f"{SENDING}/loki/api/v1/push", "user": "2"},
         },

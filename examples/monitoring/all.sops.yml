@@ -6,6 +6,8 @@ monitoring:
   email: YOUR_EMAIL
   grafana_url: https://NAME.grafana.net
   checks_url: CHECKS_API_ADDRESS
+  # The city from which Grafana opens your websites. Choose one in another country.
+  checks_from: CITY
   metrics:
     url: PROMETHEUS_PUSH_ADDRESS
     user: PROMETHEUS_USER_NUMBER
