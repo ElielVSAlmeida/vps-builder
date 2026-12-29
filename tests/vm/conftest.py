@@ -1,9 +1,11 @@
 """Machine states to start from. Each test gets its own copy, whatever ran before."""
 
 import time
+from pathlib import Path
 
 import bench
 import pytest
+import releases
 
 BOOT_ID = "cat /proc/sys/kernel/random/boot_id"
 
@@ -93,9 +95,37 @@ def install(request: pytest.FixtureRequest) -> None:
     bench.snapshot("save", "installed")
 
 
+def load(snapshot: str) -> None:
+    """Restore both machines after an install, with the right time."""
+    bench.snapshot("load", snapshot)
+    bench.as_root(CORRECT_CLOCK)
+    bench.outside(CORRECT_CLOCK).check_returncode()
+
+
 @pytest.fixture
 def installed_server(install: None) -> None:
     """web1 after bin/apply and a restart."""
-    bench.snapshot("load", "installed")
-    bench.as_root(CORRECT_CLOCK)
-    bench.outside(CORRECT_CLOCK).check_returncode()
+    load("installed")
+
+
+@pytest.fixture(scope="session")
+def follow(install: None, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Let blog follow signed releases. Returns the config repo that says so."""
+    load("installed")
+    config = releases.follow_releases(tmp_path_factory.mktemp("following"))
+    too_early = bench.apply("--tags", "apps", config=config)
+    assert too_early.returncode != 0
+    assert "push to its main branch first" in " ".join(too_early.stdout.split())
+    digest = releases.publish(1)
+    result = bench.apply("--tags", "apps", config=config)
+    assert result.returncode == 0, result.stdout[-3000:]
+    assert releases.running() == releases.running("mailer") == digest
+    bench.snapshot("save", "following")
+    return config
+
+
+@pytest.fixture
+def following_server(follow: Path) -> Path:
+    """web1 with blog on its first release, commit1."""
+    load("following")
+    return follow

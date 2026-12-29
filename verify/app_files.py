@@ -23,6 +23,11 @@ class App:
         return self.settings["domains"]
 
     @property
+    def release(self) -> dict[str, Any]:
+        """Empty for an app with a fixed image."""
+        return self.settings.get("release") or {}
+
+    @property
     def main_container(self) -> str:
         return f"app-{self.name}-web-1"
 

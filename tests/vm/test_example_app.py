@@ -7,11 +7,11 @@ import base64
 import json
 import re
 from pathlib import Path
-from secrets import token_hex
 from textwrap import dedent
 from typing import Any
 
 import bench
+import private_registry
 import pytest
 import yaml
 
@@ -21,11 +21,6 @@ EXAMPLE = bench.PROJECT / "examples/app"
 GUIDE = bench.PROJECT / "docs/app-guide.md"
 FOLDER = "/opt/example"
 COMPOSE = f"cd {FOLDER} && docker compose"
-REGISTRY = (
-    "docker.io/library/registry:3"
-    "@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586"
-)
-LOGINS = "/opt/registry"
 SERVICES = ("web", "mailer", "postgres")
 
 type Settings = dict[str, Any]
@@ -38,7 +33,7 @@ def test_C4_example_app_runs_under_the_rules_of_the_guide(tmp_path: Path) -> Non
     on_the_computer = [restrictions(f"blog-{name}-1") for name in SERVICES]
     save_old_database()
     check_that_it_stops_when_told()
-    login = start_private_registry()
+    login = private_registry.start()
     image = publish(login)
     bench.as_root(f"{COMPOSE} down --volumes")
 
@@ -99,25 +94,11 @@ def restrictions(container: str) -> Settings:
     }
 
 
-def start_private_registry() -> Settings:
-    """On web1 itself. Like GitHub's, it gives nothing to anyone without a login."""
-    login = {"registry": "localhost:5000", "user": "reader", "token": token_hex(20)}
-    make_hash = "caddy hash-password --algorithm bcrypt --bcrypt-cost 5 --plaintext"
-    bench.as_root(f"""set -e
-        umask 022; mkdir -p {LOGINS}
-        echo "reader:$(docker exec web-caddy-1 {make_hash} {login["token"]})" > {LOGINS}/htpasswd
-        docker run --detach --publish 127.0.0.1:5000:5000 --volume {LOGINS}:/auth:ro \\
-            --env REGISTRY_AUTH=htpasswd --env REGISTRY_AUTH_HTPASSWD_REALM=test \\
-            --env REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd {REGISTRY}
-        sleep 3""")
-    return login
-
-
 def publish(login: Settings) -> str:
     """Push the image as its developer, and return its name with digest."""
     name = "localhost:5000/blog:1.0.0"
     # The developer's own login, kept apart from the one that bin/apply gives the server.
-    docker = f"DOCKER_CONFIG={LOGINS}/developer docker"
+    docker = f"DOCKER_CONFIG={private_registry.FOLDER}/developer docker"
     bench.as_root(f"""set -e
         {docker} login --username reader --password {login["token"]} localhost:5000
         docker tag blog {name}
