@@ -1,0 +1,21 @@
+# To change the version, take the checksums from SHA256SUMS of that release on GitHub.
+__collector_version: 1.23.0
+__collector_builds:
+  x86_64: {name: amd64, sha256: 92717fb82d7a0685cd37dc3e7217b00562e003d0ef17390d21bb952ec382e1cc}
+  aarch64: {name: arm64, sha256: b6aa4f8fbf5b453b20a23c46ff47835bdc88c102e3aae8589d7a42d6be8e5d07}
+__collector_build: "{{ __collector_builds[ansible_facts.architecture] }}"
+__collector_package: /var/cache/alloy-{{ __collector_version }}.deb
+
+# Where it sees Docker's logs. vps_metrics/containers.py has the same path.
+__collector_logs: /run/vps-logs
+# systemd names a mount after its path.
+__collector_logs_unit: run-vps\x2dlogs.mount
+
+__collector_ca_file: /etc/alloy/authority.pem
+
+# For each app, and for the server's own log (M5).
+__collector_lines_a_second: 50
+__collector_lines_at_once: 2000
+
+# A dot in brackets, because a backslash would have to survive three programs.
+__collector_known_addresses: "{{ collector_devices | map('replace', '.', '[.]') | join('|') }}"

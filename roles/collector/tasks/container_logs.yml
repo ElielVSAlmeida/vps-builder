@@ -1,0 +1,31 @@
+# Docker lets only root and this group into the folder.
+- name: Create the group that may open the folder with logs
+  ansible.builtin.group:
+    name: vps-logs
+    system: true
+  register: __collector_folder_group
+
+- name: Ask for the number of the collector's own group
+  ansible.builtin.getent:
+    database: group
+    key: alloy
+  when: not (ansible_check_mode and __collector_installed.rc != 0)
+
+- name: Show it the folder, read-only
+  ansible.builtin.template:
+    src: logs.mount.j2
+    dest: /etc/systemd/system/{{ __collector_logs_unit }}
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    __collector_own_group: "{{ (ansible_facts.getent_group | default({})).alloy | default(['', 0]) }}"
+  register: __collector_mount
+
+- name: Do so now, and at every start
+  ansible.builtin.systemd_service:
+    name: "{{ __collector_logs_unit }}"
+    daemon_reload: "{{ __collector_mount is changed }}"
+    state: "{{ 'restarted' if __collector_mount is changed else 'started' }}"
+    enabled: true
+  when: not (ansible_check_mode and __collector_mount is changed)

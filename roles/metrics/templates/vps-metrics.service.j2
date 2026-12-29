@@ -10,6 +10,8 @@ RestartSec=15
 # The collector reads what is in here.
 RuntimeDirectory=vps-metrics
 RuntimeDirectoryMode=0755
+# Otherwise every restart takes the list of logs away, and the collector stops reading.
+RuntimeDirectoryPreserve=restart
 # Its addresses are those of the containers, to ask them for their health.
 IPAddressDeny=any
 IPAddressAllow={{ __metrics_containers | join(' ') }}

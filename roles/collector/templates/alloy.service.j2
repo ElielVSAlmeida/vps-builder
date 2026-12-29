@@ -1,0 +1,59 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Send logs and numbers to Grafana (M2)
+Wants=network-online.target
+After=network-online.target vps-metrics.service
+RequiresMountsFor={{ __collector_logs }}
+
+[Service]
+ExecStart=/usr/bin/alloy run --disable-reporting --storage.path=/var/lib/alloy/data \
+    --server.http.listen-addr=127.0.0.1:12345 --server.http.enable-pprof=false \
+    --server.http.disable-support-bundle /etc/alloy/config.alloy
+Restart=always
+RestartSec=10
+TimeoutStopSec=20s
+User=alloy
+Group=alloy
+SupplementaryGroups=systemd-journal vps-logs
+LoadCredential=token:/etc/alloy/token
+StateDirectory=alloy
+
+# The apps come first, always (M6, M7). It tidies up its memory before the limit.
+MemoryMax=256M
+Environment=GOMEMLIMIT=200MiB
+CPUWeight=10
+CPUQuota=50%
+IOWeight=10
+Nice=10
+OOMScoreAdjust=500
+TasksMax=200
+
+# If it is ever broken into, it finds logs and numbers here, and nothing else.
+CapabilityBoundingSet=
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+InaccessiblePaths=-/srv -/var/lib/docker -/run/docker.sock -/run/containerd
+InaccessiblePaths=-/var/lib/vps-backup -/var/lib/vps-deploy -/var/lib/private
+# Neither the apps nor the operator's devices.
+IPAddressDeny=10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 fc00::/7
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ProtectClock=true
+ProtectControlGroups=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

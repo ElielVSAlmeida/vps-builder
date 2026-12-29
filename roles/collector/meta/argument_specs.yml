@@ -1,0 +1,52 @@
+argument_specs:
+  main:
+    short_description: Sends the logs and numbers of this server to Grafana Cloud (M1, M2, M4 to M7)
+    description:
+      - Grafana Alloy runs without root and without access to Docker. It sees one folder with
+        logs, one with numbers, and the server's own log.
+      - It never sends anything back to the server, and the apps do not notice when it stops.
+    options:
+      collector_server:
+        type: str
+        required: true
+        description: What every line and number is labelled with.
+      collector_monitoring:
+        type: dict
+        required: true
+        description: The monitoring settings of the config repo, checked by monitoring_check.
+        options:
+          metrics:
+            type: dict
+            required: true
+            description: Where numbers go.
+            options:
+              url: {type: str, required: true, description: Address that ends in /api/prom/push.}
+              user: {type: str, required: true, description: Its number at Grafana Cloud.}
+          logs:
+            type: dict
+            required: true
+            description: Where logs go.
+            options:
+              url: {type: str, required: true, description: Address that ends in /loki/api/v1/push.}
+              user: {type: str, required: true, description: Its number at Grafana Cloud.}
+          grafana_url: {type: str, description: Only for the role grafana.}
+          checks_url: {type: str, description: Only for the role grafana.}
+          email: {type: str, description: Only for the role grafana.}
+      collector_token:
+        type: str
+        required: true
+        no_log: true
+        description: Can send logs and numbers, and nothing else.
+      collector_devices:
+        type: list
+        elements: str
+        required: true
+        description: Tunnel addresses of the devices in the config. A login from anywhere else is strange.
+      collector_user_offset:
+        type: int
+        required: true
+        description: The number that root has outside a container. Docker's folders belong to that group.
+      collector_ca:
+        type: str
+        required: true
+        description: A certificate authority to trust besides the usual ones, or empty. For tests.

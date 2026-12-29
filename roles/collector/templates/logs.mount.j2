@@ -1,0 +1,17 @@
+{{ ansible_managed | comment }}
+# The containers' logs belong to root, in folders of a group that every container's root is
+# in. Seen through here, both groups are others, which only the collector is in. Files that
+# only root may read, such as the settings of a container, stay closed to it.
+[Unit]
+Description=The containers' logs, read-only, for the collector
+After=docker.service
+
+[Mount]
+What=/var/lib/docker/{{ collector_user_offset }}.{{ collector_user_offset }}/containers
+Where={{ __collector_logs }}
+Type=none
+{# Without a line for users, Linux refuses the mount. Nobody has the number 65533. #}
+Options=bind,ro,nosuid,nodev,noexec,X-mount.idmap=u:0:65533:1 g:0:{{ __collector_own_group[1] }}:1 g:{{ collector_user_offset }}:{{ __collector_folder_group.gid | default(0) }}:1
+
+[Install]
+WantedBy=multi-user.target
