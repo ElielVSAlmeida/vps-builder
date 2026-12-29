@@ -55,7 +55,7 @@ It runs from the operator's computer over SSH. It never changes that computer.
 |---|---|---|
 | D1 | Ansible, reusing the `devsec.hardening` collection | Safe to re-run; the collection is maintained and lists Ubuntu 26.04 [2] |
 | D2 | Ubuntu 26.04 LTS only at first | One OS tested well; Debian 13 can follow |
-| D3 | Private tool repo, plus a separate private config repo per user | Server details never mix with the tool, so it can be shared or made public later without cleaning its history |
+| D3 | Public tool repo under the MIT licence, plus a separate private config repo per user | Server details never mix with the tool, so anyone can read and use it |
 | D4 | WireGuard for admin access | Tailscale's free plan is for non-commercial use only [3] |
 | D5 | Docker with `userns-remap` | Root in a container is not root on the server; rootless mode loses AppArmor [4] |
 | D6 | Docker's default iptables backend | Its nftables support is still experimental [5] |
