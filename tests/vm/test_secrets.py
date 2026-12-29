@@ -77,6 +77,10 @@ def new_grafana_token() -> str:
     return token
 
 
+USE_NEW_CERTIFICATE = """cd /etc/internet && sudo cp new-zone.crt zone.crt &&
+sudo cp new-zone.key zone.key && sudo systemctl restart internet"""
+
+
 def new_cloudflare_certificate() -> str:
     """Cloudflare has it next to the old one. Returns what the server has to trust."""
     authority = make_certificates.authority("second authority")
@@ -119,6 +123,8 @@ def test_S4_tokens_and_keys_of_other_companies(
         assert secret not in result.stdout
 
     assert (as_cloudflare("new-zone"), as_cloudflare("zone")) == ("200", NO_ANSWER)
+    # The guide's last step at Cloudflare. All visits below come through it.
+    bench.outside(USE_NEW_CERTIFICATE).check_returncode()
 
     bench.storage(DELETE_OLD_STORAGE_KEY)
     assert storage_status("note", "--upload-file /etc/hostname") == "403"
