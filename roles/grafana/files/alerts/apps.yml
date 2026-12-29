@@ -111,9 +111,13 @@
 
 - name: Log lines left out
   source: metrics
+  # The collector starts counting an app at its first lost line, and "increase" does not see
+  # what a new count begins with. So a count that did not exist an hour ago counts in full.
   query: >-
-    sum by (server, label_value)
-    (increase(loki_process_dropped_lines_by_label_total[1h]))
+    sum by (server, label_value) (
+    (loki_process_dropped_lines_by_label_total
+    unless loki_process_dropped_lines_by_label_total offset 1h)
+    or increase(loki_process_dropped_lines_by_label_total[1h]))
   above: 0
   for: 5m
   says: >-
