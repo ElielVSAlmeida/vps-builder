@@ -104,8 +104,8 @@ STRANGE_LOGIN = """systemd-cat --identifier=sshd-session \
 FAILED_LOGINS = f"""for _ in 1 2 3 4 5 6; do
     ssh -o BatchMode=yes -o StrictHostKeyChecking=no stranger@{bench.TUNNEL} true; sleep 7
 done; true"""
-# Each at a new prompt. sudo writes one line in the log for each prompt, not each password.
-FAILED_SUDO = "for _ in 1 2 3; do echo wrong | sudo -S -k true; done; true"
+# sudo writes one line in the log for each time it ran, not for each wrong password.
+FAILED_SUDO = "echo wrong | sudo -S -k true; true"
 WRONG_PASSWORDS = r"printf 'wrong\nwrong\nwrong\n' | sudo -S -k true; true"
 DO_NOT_WAIT = "rule['for'] = '0s'"
 # Looks back 3 minutes instead of 30.
@@ -181,7 +181,10 @@ def trouble(watched_server: None) -> None:
         change_rule(rule, DO_NOT_WAIT)
     say("noise", times=20_000)
     bench.outside(FAILED_LOGINS)
-    bench.ssh(bench.TUNNEL, FAILED_SUDO, "alice", "alice-laptop")
+    for _ in range(3):
+        bench.ssh(bench.TUNNEL, FAILED_SUDO, "alice", "alice-laptop")
+        # Types the right one, so that the lockout never gets to five and shuts us out.
+        bench.as_root("true")
     releases.build("unsigned")
     releases.move_tag("unsigned")
     for script in (CRASH, FORGET_COPIES, STRANGE_LOGIN, HUNGRY):
