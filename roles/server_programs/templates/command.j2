@@ -1,0 +1,5 @@
+#!/bin/sh
+{{ ansible_managed | comment }}
+# Example: sudo {{ item | replace('_', '-') }} --help
+# -P: never load code from the folder that someone happens to be in.
+PYTHONPATH={{ __server_programs_folder }} exec python3 -P -m {{ item }} "$@"
