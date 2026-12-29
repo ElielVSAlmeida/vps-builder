@@ -41,7 +41,7 @@ grafana=$vm/grafana-$grafana_version.deb
 # Example: fetch FILE SHA256 URL
 fetch() {
     [[ ! -e $1 ]] || return 0
-    curl -fsSL -o "$1.part" "$3"
+    curl -fsSL --retry 5 -o "$1.part" "$3" # GitHub answers 503 now and then
     echo "$2  $1.part" | sha256sum --check --quiet
     mv "$1.part" "$1"
 }
