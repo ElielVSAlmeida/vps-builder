@@ -58,6 +58,7 @@ Every app gets its own copy of the service. It has no way to the internet, only 
 - **Use the service's own way to make a copy.** Its files change while it runs, and a copy of them may not start.
 - **If it can only write to a file,** let it write below `data`, print the file, and remove it with `trap`. `/tmp` is part of the container's memory.
 - **`load` must fail if the copy is damaged.** It does not have to notice that the end is missing, because the backup program checks that everything arrived.
+- **`contents` must fail if the service does not answer,** and never print 0 then. The monthly test would think that the service is empty, and accept an empty copy. In a shell, only the last command of a pipe counts, so check the first one yourself. Leave out entries that expire by themselves.
 
 ### Common problems
 

@@ -44,4 +44,9 @@ class Containers:
     def contents(self, database: Database) -> int:
         """How much is in a database that runs. 0 means empty."""
         inside = ["exec", "--no-TTY", database.name]
-        return int(self.do(*inside, *database.contents))
+        shown = self.do(*inside, *database.contents).strip()
+        if not shown.isdecimal():
+            raise DockerError(
+                f"counting what is in {database.name} gave {shown!r}, expected a number"
+            )
+        return int(shown)

@@ -52,9 +52,11 @@ load:
     ask shutdown
     wait $!
     rm /data/dump.rdb
+# Without the entries that expire, because they can be gone when the copy is loaded.
 contents:
   - sh
   - -c
   - |
-    REDISCLI_AUTH="$(cat /run/secrets/redis_password)" redis-cli info keyspace |
-      awk -F '[=,]' '/^db/ { keys += $2 } END { print keys + 0 }'
+    export REDISCLI_AUTH="$(cat /run/secrets/redis_password)"
+    found=$(redis-cli -e info keyspace) || exit 1
+    echo "$found" | awk -F '[=,]' '/^db/ { keys += $2 - $4 } END { print keys + 0 }'

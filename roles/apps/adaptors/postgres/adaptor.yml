@@ -47,6 +47,7 @@ contents:
   - sh
   - -c
   - |
-    echo "SELECT format('SELECT 1 FROM %I.%I LIMIT 1', schemaname, tablename) FROM pg_tables
+    found=$(echo "SELECT format('SELECT 1 FROM %I.%I LIMIT 1', schemaname, tablename) FROM pg_tables
       WHERE schemaname NOT IN ('pg_catalog', 'information_schema') \gexec" |
-      psql --quiet --no-align --tuples-only --username=app --set=ON_ERROR_STOP=1 | wc -l
+      psql --quiet --no-align --tuples-only --username=app --set=ON_ERROR_STOP=1) || exit 1
+    echo "$found" | grep -c 1 || true # grep fails when it counts 0

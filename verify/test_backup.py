@@ -12,7 +12,8 @@ type Times = dict[str, list[datetime]]
 
 # A run every 20 minutes, one that failed, and a few minutes to copy.
 OLDEST_ALLOWED = timedelta(minutes=45)
-TIMERS = ("vps-backup.timer", "vps-backup-clean.timer")
+REHEARSED_WITHIN = timedelta(days=36)  # it runs on the first Saturday of the month
+TIMERS = ("vps-backup.timer", "vps-backup-clean.timer", "vps-backup-rehearse.timer")
 WRONG_PASSWORD = "12"  # restic's exit code for it
 # The settings stay on the server, because its log keeps every command.
 READ_WITH_ANOTHER_PASSWORD = """python3 - <<'PYTHON'
@@ -99,13 +100,41 @@ def test_B3_server_key_cannot_delete_copies_for_good(
     assert answer["event"] == "refused", "make a key that cannot delete: docs/setup.md"
 
 
+@pytest.fixture(scope="module")
+def first(listed: list[dict[str, str]]) -> dict[str, datetime]:
+    """When this server copied each part for the first time."""
+    return {
+        f"{copy['app']}/{copy['part']}": datetime.fromisoformat(copy["first"])
+        for copy in listed
+        if copy["first"]
+    }
+
+
 def test_B4_copies_from_earlier_days_are_still_there(
-    listed: list[dict[str, str]], times: Times, now: datetime
+    first: dict[str, datetime], times: Times, now: datetime
 ) -> None:
-    first = {f"{c['app']}/{c['part']}": c["first"] for c in listed if c["first"]}
     missing = {
-        part: gaps(found, datetime.fromisoformat(first[part]), now)
+        part: gaps(found, first[part], now)
         for part, found in times.items()
         if part in first
     }
     assert not {part: gap for part, gap in missing.items() if gap}
+
+
+def test_B5_newest_copies_were_loaded_last_month(
+    server: Server, first: dict[str, datetime], times: Times, now: datetime
+) -> None:
+    """An app that is new here has until its first rehearsal."""
+    lines = server.as_root("vps-backup rehearsals").splitlines()
+    results = {result["app"]: result for result in map(json.loads, lines)}
+    wrong = {}
+    for part in times:
+        name = part.split("/")[0]
+        result = results.get(name, {"time": None, "problem": None})
+        since = result["time"] and datetime.fromisoformat(result["time"])
+        since = since or first.get(part, now)
+        if result["problem"]:
+            wrong[name] = result["problem"]
+        elif now - since > REHEARSED_WITHIN:
+            wrong[name] = f"not tried since {since}"
+    assert not wrong, f"see 'journalctl -u vps-backup-rehearse' on the server: {wrong}"
