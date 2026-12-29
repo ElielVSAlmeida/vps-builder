@@ -1,0 +1,39 @@
+# Pinned tools for the scripts in this folder, which source this file.
+# To upgrade one: change its version and both checksums. They are in the file
+# checksums.txt of the new release.
+# shellcheck shell=bash
+
+grype_version=0.124.0
+grype_sha256_x86_64=eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe
+grype_sha256_aarch64=aa47fcf12b17facbb55c7d620ce2eb819e2bc4a2fd3f1b5a67c416532cb5f145
+cosign_version=3.1.7
+cosign_sha256_x86_64=51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
+cosign_sha256_aarch64=c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977
+
+declare -A github_names=([x86_64]=amd64 [aarch64]=arm64)
+machine=$(uname -m)
+
+# Stops the workflow with a message that GitHub shows above the log.
+stop() {
+    echo "::error::$1" >&2
+    exit 1
+}
+
+# Example: download "$url" "$sha256" /tmp/work/cosign
+download() {
+    curl -fsSL --retry 3 --max-time 180 -o "$3" "$1"
+    echo "$2  $3" | sha256sum --check --quiet
+}
+
+# Both put the program into a folder. Example: get_grype "$work"
+get_grype() {
+    local name=grype_${grype_version}_linux_${github_names[$machine]}.tar.gz sha256=grype_sha256_$machine
+    download "https://github.com/anchore/grype/releases/download/v$grype_version/$name" "${!sha256}" "$1/$name"
+    tar -xzf "$1/$name" -C "$1" grype
+}
+
+get_cosign() {
+    local name=cosign-linux-${github_names[$machine]} sha256=cosign_sha256_$machine
+    download "https://github.com/sigstore/cosign/releases/download/v$cosign_version/$name" "${!sha256}" "$1/cosign"
+    chmod 0755 "$1/cosign"
+}

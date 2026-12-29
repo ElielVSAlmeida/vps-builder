@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Signs an image and then points the tag to it. From then on the server sees it.
+# The app's private key comes from the variable SIGNING_KEY. No online service is used,
+# so nothing about the app gets into a public log.
+# Example: ./sign ghcr.io/example/blog sha256:4f1b... blog release 9d944bb
+set -euo pipefail
+
+image=$1 digest=$2 app=$3 tag=$4 commit=$5
+key=${SIGNING_KEY:-}
+unset SIGNING_KEY # the programs below do not need it
+
+# shellcheck source=tools
+source "$(dirname "$0")/tools"
+[[ -n $key ]] || stop "The secret SIGNING_KEY is missing in this repo's settings."
+umask 077
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+get_cosign "$work"
+
+# cosign has its own format for keys. Without a password, because the file is gone in a moment.
+export COSIGN_PASSWORD=
+printf '%s\n' "$key" >"$work/app.pem"
+"$work/cosign" import-key-pair --yes --key "$work/app.pem" --output-key-prefix "$work/app" >/dev/null 2>"$work/said" ||
+    stop "SIGNING_KEY is not a private key that cosign can read. The app guide says how to make one."
+"$work/cosign" signing-config create --out "$work/no-services.json"
+
+# The server only accepts a number that is higher than the last one, so an old release
+# cannot be published again by moving the tag back.
+"$work/cosign" sign --yes --key "$work/app.key" --signing-config "$work/no-services.json" \
+    -a "app=$app" -a "tag=$tag" -a "commit=$commit" -a "number=$(date +%s)" "$image@$digest"
+
+# A plain copy, because the signature belongs to exactly this digest.
+docker buildx imagetools create --prefer-index=false --tag "$image:$tag" "$image@$digest"
+echo "$app: commit $commit is now $image:$tag"

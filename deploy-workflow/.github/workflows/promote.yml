@@ -1,0 +1,59 @@
+# Releases what runs on staging, without building it again (P9). README.md shows how to call it.
+name: promote
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: Name of the app on the server, as in the workflow that released it.
+        type: string
+        required: true
+      from:
+        description: Tag of the image that was tried.
+        type: string
+        default: staging
+      to:
+        description: Tag that the real app follows.
+        type: string
+        default: release
+      image:
+        description: Where the image is, if not ghcr.io/OWNER/REPO.
+        type: string
+        default: ""
+    secrets:
+      signing_key:
+        description: Private key of the app.
+        required: true
+
+permissions: {}
+
+jobs:
+  promote:
+    name: Sign for the real app
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Get the scripts of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+      - name: Sign it, and point the tag to it (C5)
+        env:
+          IMAGE: ${{ inputs.image }}
+          APP: ${{ inputs.app }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          SIGNING_KEY: ${{ secrets.signing_key }}
+        run: |
+          image=${IMAGE:-ghcr.io/$GITHUB_REPOSITORY}
+          ./promote "${image,,}" "$APP" "$FROM" "$TO"

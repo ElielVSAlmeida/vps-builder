@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Signs the image behind one tag for another one, without building it again. So what goes
+# live is exactly what was tried. SIGNING_KEY as in ./sign.
+# Example: ./promote ghcr.io/example/blog blog staging release
+set -euo pipefail
+
+image=$1 app=$2 from=$3 to=$4
+# shellcheck source=tools
+source "$(dirname "$0")/tools"
+[[ -n ${SIGNING_KEY:-} ]] || stop "The secret SIGNING_KEY is missing in this repo's settings."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+get_cosign "$work"
+
+digest=$(docker buildx imagetools inspect "$image:$from" --format '{{json .Manifest.Digest}}' | jq --raw-output .)
+[[ $digest == sha256:* ]] || stop "There is no image $image:$from."
+
+# Whoever can upload images could have moved the tag to one that was never released.
+openssl ec -pubout -out "$work/app.pub" 2>/dev/null <<<"$SIGNING_KEY"
+"$work/cosign" verify --key "$work/app.pub" --rekor-threshold 0 --timestamp-threshold 0 \
+    --annotations "app=$app" --annotations "tag=$from" "$image@$digest" >"$work/signed.json" ||
+    stop "The image behind $image:$from was not signed for $app and $from."
+commit=$(jq --raw-output 'max_by(.optional.number | tonumber).optional.commit' "$work/signed.json")
+
+"$(dirname "$0")/sign" "$image" "$digest" "$app" "$to" "$commit"
