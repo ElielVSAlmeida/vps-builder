@@ -27,9 +27,11 @@ To go back by hand: `bin/rollback ../my-servers web1 blog`.
 
 ### In GitHub (P1, C6, S5, S6)
 
-The shared workflow tests, builds, scans, publishes and signs, in that order. A critical flaw that has a fix stops it. Everything it uses is pinned, and pull requests from forks only get the tests.
+The shared workflow tests, builds, scans, publishes and signs, in that order. A critical flaw that has a fix stops it. Everything it uses is pinned. A pull request is tested, built and scanned, but gets no secret and publishes nothing.
 
-The signature covers the image's digest, the app's name, the tag it was made for and a release number that only goes up. With the tag in it, an image that was only signed for `staging` cannot be passed off as a release.
+Signing is a job of its own, on another machine than the tests and the build. Those run code of everyone the app depends on, and the key that decides what the server runs is never near it.
+
+The signature covers the image's digest, the app's name, the tag it was made for and a release number that only goes up. The number is the time of signing. With the tag in it, an image that was only signed for `staging` cannot be passed off as a release.
 
 ### On the server (P2, P4, P6, P7, C5)
 
