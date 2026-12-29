@@ -37,8 +37,11 @@ def test_H6_verify_passes_after_install_and_restart() -> None:
 
 def test_H1_second_run_changes_nothing() -> None:
     result = bench.apply()
-    changed = re.findall(r"^TASK \[(.*)\].*\n(?:.*\n)??changed:", result.stdout, re.M)
-    assert re.search(r"changed=0 +unreachable=0 +failed=0", result.stdout), changed
+    # Whole steps, because in a loop many lines can come before the one that changed.
+    steps = result.stdout.split("\nTASK [")
+    changed = [step for step in steps if "\nchanged:" in step]
+    clean = bool(re.search(r"changed=0 +unreachable=0 +failed=0", result.stdout))
+    assert clean, "\n".join(changed) or result.stdout[-3000:]
 
 
 def test_H1_only_programs_that_are_not_right_are_installed_again() -> None:
