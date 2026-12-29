@@ -263,12 +263,15 @@ You can go back 24 hours by the hour, 7 days by the day, 4 weeks by the week and
 bin/restore ../my-servers web1 blog
 ```
 
-This replaces all data of the app `blog` with the newest backup: its databases and its files. It shows the time of each copy and asks before it changes anything. The app is down meanwhile. If something fails, the app gets the data back that it had before.
+This replaces all data of the app `blog` with the newest backup: its databases and its files. It shows the time of each copy and asks before it changes anything. The app is down meanwhile. If something fails, or the disk has too little room, the app gets the data back that it had before.
+
+**Read the question before you type yes.** If it says `NO COPY` next to a database, that one will be empty afterwards.
 
 | To | Do this |
 |---|---|
 | Go back to an older time | Add `--at "2026-12-29 14:00"`, in the server's time zone. It takes the last copy before that time |
 | Look at the data from before | It stays on the server in `/srv/apps/blog/data-before-TIME`. It takes up disk space until you delete it |
+| Keep the current data of a database that had no copy | After the restore, as root on the server, run `docker compose stop` in `/srv/apps/blog`. Rename `data/clickhouse` to something else, move `data-before-TIME/clickhouse` to `data/clickhouse`, then run `docker compose up -d` |
 | Undo a restore | As root on the server, run `docker compose stop` in `/srv/apps/blog`, rename `data` to something else and `data-before-TIME` to `data`, then run `docker compose up -d` |
 | See all copies | Run `sudo vps-backup list` on the server |
 
@@ -276,7 +279,11 @@ The databases of one app are copied a few seconds apart. After a restore, the ne
 
 ### After you lost a server
 
-Rent a new one and follow "Move to a new server" below, without its first step. You lose what was entered after the last backup, which is 20 minutes at most if the backups were running.
+You lose what was entered after the last backup, which is about 20 minutes at most if the backups were running.
+
+1. **Take the storage key away from the old server.** A server that you thought was lost can come back, and would then mix its old data into the backups. In Backblaze, open **Application Keys** and delete its key. Then make a new key for the same bucket: steps 2, 4 and 5 of part 8 above. Put its `key_id` and `key` in with `sops host_vars/web1/secrets.sops.yml`.
+2. Rent a new server and follow "Move to a new server" below, without its first step.
+3. When the new one works, delete the old one at the provider, even if it seems to be gone.
 
 ### After an attack
 
@@ -284,8 +291,8 @@ Whoever takes over the server can hide the backups, but not delete them. Backbla
 
 1. Turn the server off in your provider's web console. Do not use it again: nobody can tell what else was changed on it.
 2. In Backblaze, open **Application Keys** and delete the server's key.
-3. Make a new bucket and a new key for it, as in step 8.
-4. Make a key for the rescue, which stops working after a day:
+3. Make a new bucket and a new key for it: steps 2, 3 and 4 of part 8 above. Do not do its step 5 yet, because the next step needs the login.
+4. Make a key for the rescue, which stops working after a day. Then forget the login, with step 5 of part 8:
 
    ```sh
    uvx --from b2==5.0.4 b2 key create --duration 86400 rescue listBuckets,listFiles,readFiles,writeFiles
@@ -304,8 +311,16 @@ Whoever takes over the server can hide the backups, but not delete them. Backbla
    Never write to the old bucket. As long as it is unchanged, you can try again with another time.
 
 6. In `secrets.sops.yml`, change `url`, `key_id` and `key` to the new ones. **Keep `backup_password`,** because the old backups were made with it.
-7. The attacker could read every secret on the server. Replace them all: the server's WireGuard key, the token for images, and everything in the `.sops.yml` files of its apps.
+7. The attacker could read every secret on the server, so replace them all in the `.sops.yml` files: the token for images, everything that belongs to its apps, and the server's WireGuard key:
+
+   ```sh
+   wg genkey > ~/wireguard-keys/server.key
+   wg pubkey < ~/wireguard-keys/server.key
+   ```
+
+   The first line makes the new `wireguard_private_key`. The second prints its public key. **Put that as `PublicKey` in the tunnel of each device,** or nobody can log in to the new server.
 8. Follow "Move to a new server" below, without its first step. Add `--at` to `bin/restore` if the attacker may have changed data before hiding the backups.
+9. When the new server works, delete the old one at the provider. Keep the old bucket for a while, in case something is missing.
 
 ## Later changes
 
@@ -345,14 +360,14 @@ The new server gets the same WireGuard key, so **do the first two steps before r
    sudo vps-backup copy
    ```
 
-   Then turn it off in the provider's web console. Delete it only when the new one works.
+   Then turn it off in the provider's web console. **Do not turn it on again once the new server runs,** because it would mix its old data into the backups. Delete it when the new one works.
 2. On each device, change `Endpoint` to the new server's address, then turn the tunnel off and on.
 3. If the provider has a firewall, allow TCP 22 there until the run is done.
 4. Change the address in `inventory.yml` and run `ssh-keygen -R web1`.
 5. Run `bin/apply`. It starts the apps without data. It says that it found older backups and does not copy anything yet, so the empty databases cannot take their place.
 6. Bring everything back with `bin/restore ../my-servers web1`. If there is an app whose old data you do not want, name the others instead, one command for each. For that app, run `bin/restore ../my-servers web1 blog --start-fresh`.
 7. Point the websites to the new server: change the `A` and `AAAA` records of each domain.
-8. Wait 20 minutes for the first backup, then run `bin/verify`.
+8. Run `bin/verify`.
 
 ## If you cannot log in
 

@@ -30,13 +30,15 @@ Every 20 minutes a timer on the server copies, for each app:
 
 Each app is copied on its own, so one broken app does not stop the others. If any part fails, the run counts as failed. Runs have a low priority, never overlap, and are stopped after 15 minutes: if the storage refuses the server, restic otherwise keeps trying for minutes without saying anything.
 
+restic also saves a copy when it could not read every file. The server therefore remembers its last complete copy of each part, and `verify` goes by that one too.
+
 ### A new setting in every adaptor
 
 An adaptor describes three more things: how to make a copy, how to load it into an empty database, and how to see that the loaded data is really there. A repo test refuses an adaptor without them, so a new kind of database cannot be forgotten. The rest of the project still never names one.
 
 | Adaptor | Copy | Note |
 |---|---|---|
-| `postgres` | `pg_dump` | Straight into the backup tool, so no copy lies on the disk |
+| `postgres` | `pg_dump` | Straight into the backup tool, so no copy lies on the disk. It covers the database `app` only, so the copy fails if there are tables or users anywhere else |
 | `redis` | A snapshot that `redis-cli` asks for | Into a file in its data folder first, deleted right after. Through a pipe it gets 40 extra bytes at the end, and then Redis refuses to load it |
 | `clickhouse` | ClickHouse's own `BACKUP` command | Into a folder in its data folder first, deleted right after. For that moment it takes as much disk space as the data |
 
@@ -60,7 +62,9 @@ Copies are chosen by age and not by number, because [restic warns](https://resti
 
 `bin/restore` stops the app, moves its current data aside, loads the copy, checks it, starts the app and asks its health address. The old data stays in a folder next to it until the operator deletes it, so a restore of the wrong copy can be undone. When loading fails, the old data comes back by itself. When only the health address does not answer, the restored data stays, because an older copy can need a step of the app's own first.
 
-**A new server never overwrites the backups of a lost one.** It starts with empty databases, and copies of those would become the newest. So it does not copy an app that has backups from another server until the operator restores them or says to start fresh. The same goes for an app whose restore was cut off halfway.
+It checks for enough free disk space before it moves anything. A database without any copy does not keep the others from coming back: the question names it, and it starts empty. An app whose restore was cut off halfway is not started by `bin/apply` until the restore was repeated.
+
+**A new server never overwrites the backups of a lost one.** It starts with empty databases, and copies of those would become the newest. So it does not copy an app that has backups from another server until the operator restores them or says to start fresh. The same goes for an app whose restore was cut off halfway. The guide has the operator delete the lost server's key first, because a server that comes back would write into the same bucket.
 
 **After an attack that hid the backups,** the server's own key cannot see them any more. The operator makes a temporary key in the Backblaze account and copies the bucket as it was before the attack to a new one, with one `rclone` command. The guide has the steps, and a test runs the same command.
 
