@@ -61,15 +61,15 @@ def test_C4_exactly_the_containers_in_the_config_run(
 def test_C4_every_app_says_it_is_ready(
     server: Server, containers: dict[str, Container], apps: list[App]
 ) -> None:
-    for app in apps:
-        networks = containers[app.main_container]["NetworkSettings"]["Networks"]
+    for app, website in [(app, name) for app in apps for name in app.websites]:
+        networks = containers[website]["NetworkSettings"]["Networks"]
         address = networks[f"app-{app.name}_edge"]["IPAddress"]
         url = f"http://{address}:{app.settings['port']}{app.settings['health']}"
         headers = f"-H 'Host: {app.domains[0]}' -H 'X-Forwarded-Proto: https'"
         status = server.as_operator(
             f"curl -s -m 10 -o /dev/null -w '%{{http_code}}' {headers} '{url}' || true"
         )
-        assert status == "200", f"{app.name} answers {status} on {url}"
+        assert status == "200", f"{website} answers {status} on {url}"
 
 
 def test_C2_no_container_sees_the_docker_socket_or_the_server(
@@ -192,7 +192,7 @@ def ports_of(container: Container, name: str, apps: list[App]) -> set[str]:
     """What its image says, and for an app also its file: many images say nothing."""
     exposed = container["Config"].get("ExposedPorts") or {}
     said = {port.split("/")[0] for port in exposed if port.endswith("/tcp")}
-    return said | {str(a.settings["port"]) for a in apps if a.main_container == name}
+    return said | {str(a.settings["port"]) for a in apps if name in a.websites}
 
 
 def test_N6_containers_of_one_app_are_out_of_reach_of_others(
@@ -210,7 +210,7 @@ def test_N6_containers_of_one_app_are_out_of_reach_of_others(
     from_server = server.as_root(knock_on(list(targets), "sh"))
     reachable = [t for t in targets if f"open {t}" in from_server.splitlines()]
     tried = {targets[target] for target in reachable}
-    needed = {app.main_container for app in apps}
+    needed = {website for app in apps for website in app.websites}
     assert needed <= tried, f"NOT TESTED: the server cannot reach {needed - tried}"
     assert reachable, "NOT TESTED: the server itself reaches none of them"
     with probe.container(server) as stranger:

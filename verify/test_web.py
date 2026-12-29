@@ -50,13 +50,29 @@ def behind_cloudflare(settings: dict[str, Any]) -> None:
         pytest.skip("this server uses the direct mode")
 
 
-def test_W1_every_website_has_trusted_https(visits: Visits) -> None:
+@pytest.fixture(scope="module")
+def private(apps: list[App]) -> set[str]:
+    """Pages of apps that want a login first."""
+    return {d + a.settings["health"] for a in apps if a.has_login for d in a.domains}
+
+
+def test_W1_every_website_has_trusted_https(visits: Visits, private: set[str]) -> None:
     broken = {
         page: seen["https"]["error"] or seen["https"]["status"]
         for page, seen in visits.items()
-        if seen["https"]["status"] != 200
+        if seen["https"]["status"] != 200 and page not in private
     }
     assert broken == {}
+
+
+def test_P9_private_copies_let_no_stranger_in(
+    visits: Visits, private: set[str]
+) -> None:
+    if not private:
+        pytest.skip("no app has a login")
+    seen = {page: visits[page]["https"] for page in private}
+    open_to_all = {page: s for page, s in seen.items() if s["status"] != 401}
+    assert not open_to_all, "expected status 401 without a password"
 
 
 def test_W1_http_leads_to_https(visits: Visits) -> None:
