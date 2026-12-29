@@ -170,6 +170,15 @@ def test_B5_failed_rehearsal_is_known(tmp_path: Path) -> None:
     assert value(numbers, "vps_backup_rehearsal_ok", app="blog") == 0
 
 
+def test_M9_age_of_the_long_term_copy_is_known(tmp_path: Path) -> None:
+    uploaded = tmp_path / "uploaded"
+    assert books.archive_numbers(uploaded) == []  # without a storage
+    uploaded.touch()
+    os.utime(uploaded, (NOW.timestamp(), NOW.timestamp()))
+    numbers = books.archive_numbers(uploaded)
+    assert value(numbers, "vps_archive_last_upload_seconds") == NOW.timestamp()
+
+
 def follower() -> Follower:
     version = {"name": "", "service": "web", "tag": "release"}
     return Follower.parse(

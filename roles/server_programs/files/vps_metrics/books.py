@@ -35,6 +35,15 @@ def backup_numbers(
     return numbers
 
 
+def archive_numbers(uploaded: Path) -> list[Number]:
+    """When the logs last went to the storage (M9). The role made the file, so on a new
+    server its age counts from then."""
+    if not uploaded.exists():
+        return []
+    time = uploaded.stat().st_mtime
+    return [Number("vps_archive_last_upload_seconds", {}, time)]
+
+
 def deploy_numbers(
     apps: list[deploy_settings.App], state: deploy_state.State
 ) -> list[Number]:

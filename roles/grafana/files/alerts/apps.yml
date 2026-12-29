@@ -97,6 +97,16 @@
     The monthly test could not load the backup of {{ $labels.app }} on {{ $labels.server }}. Treat
     it as if there were no backup, and run bin/verify to see which part.
 
+- name: Long-term copy late
+  source: metrics
+  query: max by (server) (time() - vps_archive_last_upload_seconds) / 3600
+  above: 6
+  for: 0s
+  says: >-
+    The logs of {{ $labels.server }} were not uploaded for {{ printf "%.0f" $values.value.Value }}
+    hours, instead of 1. They wait on the server, so nothing is lost yet. To see why, run this on
+    the server: sudo journalctl -u vps-archive-upload
+
 - name: Log lines left out
   source: metrics
   query: >-

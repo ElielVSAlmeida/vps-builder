@@ -41,7 +41,7 @@ The collector sends the numbers once a minute. Grafana's free plan counts anythi
 - Every line has the name of the server, the app and the container.
 - Caddy gives each request an ID and passes it to the app as `X-Request-ID`. If the app writes it in its own log, one search shows the whole story of a request. The app guide already asks for JSON logs, and gets this too.
 - Caddy's log leaves out everything after the `?` in an address, cookies and logins, because secrets end up there.
-- **Visitor addresses stay complete in the server's log and in Grafana,** for 14 days, so that an attacker or one visitor's problem can be traced. The owner decided this on 2026-12-29. In the 13-month copy they are shortened, as M9 says. This covers the address fields in Caddy's log. An address that an app writes in the middle of its own text is not found, so the app guide asks apps not to log one.
+- **Visitor addresses stay complete in the server's log and in Grafana,** for 14 days, so that an attacker or one visitor's problem can be traced. The owner decided this on 2026-12-29. In the 13-month copy they are shortened, as M9 says, in the web server's log and also in the middle of what an app writes. The server's own log keeps them complete in both: its addresses belong to people who log in, or try to, and those are what an investigation needs.
 - **Full addresses are personal data at another company.** The setup guide says to choose a region for Grafana that fits where the visitors live, and to name Grafana in the privacy policy.
 - Each app may send a limited amount, so one that writes the same error a thousand times a second cannot use up the 50 GB a month for all. An alert says when lines were dropped.
 
@@ -60,6 +60,7 @@ They are files in this repo, and `bin/apply` sends them to Grafana from the oper
 | Backup late | The newest complete copy of any part is older than 45 minutes |
 | Never backed up | A part has no copy yet, 45 minutes after it was added |
 | Restore test failed | The monthly restore test could not load a copy |
+| Long-term copy late | The logs were not uploaded to the storage of the backups for 6 hours |
 | Log lines left out | An app writes more than it may send to Grafana |
 | Certificate expires | Within 14 days |
 | Token or key expires | The registry token or the Cloudflare certificate, within 14 days |
@@ -97,11 +98,15 @@ One page for all apps, one for each app and one for the server. They are files i
 
 ### The long-term copy (M9, M10)
 
-Grafana Cloud keeps 14 days. Once an hour the server also saves the logs and numbers of that hour as plain JSON lines, compressed, in the same storage as the backups and with the same protection: encrypted, and a hacked server cannot delete them for good. They stay for 13 months.
+Grafana Cloud keeps 14 days. The server also writes all log lines and, every 5 minutes, all numbers into one file for each day, as plain JSON lines. Once an hour these go to the same storage as the backups, compressed and with the same protection: encrypted, and a hacked server cannot delete them for good. They stay for 13 months.
 
 `bin/archive ../my-servers web1 2027-01-15` brings one day to the operator's computer, where any program can read it. The three-monthly test (M10) is that command.
 
-It uses the backup program that exists already, so there is no new tool, key or schedule to look after.
+It uses the storage, the key and the weekly cleaning of the backups, so there is nothing new to set up. The part that reads the logs cannot read that key or reach the internet, because strangers decide what is in a log.
+
+- **Nothing is removed from the server too early.** A day leaves it only when the last upload of a later day had all of it, because the cleaning keeps the last one of each day. While the storage cannot be reached, up to 3 GB wait on the server.
+- **After a server was lost,** the old one and the new one both keep their part of that day, and `bin/archive` puts them together.
+- **What can be missing:** the last lines, up to 5 minutes, of a container that a deploy replaces. Grafana has those. And when one container writes more than 250 MB in a day, the rest of that day is left out, with a line that says so.
 
 ### How much fits on a server (R1, R2, R6)
 

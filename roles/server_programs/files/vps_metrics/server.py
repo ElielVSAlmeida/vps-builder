@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from vps_archive.keeping import UPLOADED
 from vps_backup import settings as backup_settings
 from vps_backup import state as backup_state
 from vps_deploy import settings as deploy_settings
@@ -37,6 +38,7 @@ class Server:
             [
                 Source("docker", self._docker),
                 Source("backups", self._backups),
+                Source("archive", lambda: books.archive_numbers(UPLOADED)),
                 Source("deploys", self._deploys),
                 Source("dates", self._dates),
             ]
