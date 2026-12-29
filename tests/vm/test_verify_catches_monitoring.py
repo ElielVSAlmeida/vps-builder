@@ -29,6 +29,12 @@ NOTHING = "true"
             id="M2_token_for_everyone",
         ),
         pytest.param(
+            "systemctl stop vps-archive-upload.timer",
+            NOTHING,
+            "test_M9_they_are_uploaded_by_themselves",
+            id="M9_archive_not_scheduled",
+        ),
+        pytest.param(
             NOTHING,
             f"{GRAFANA}/alert-rules/vps-site-down -X DELETE",
             "test_M8_alerts_dashboards_and_checks_are_as_in_this_repo",
