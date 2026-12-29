@@ -40,6 +40,10 @@ BROKEN = {
         f"{RESTIC} forget --unsafe-allow-remove-all --tag app=blog,part=postgres",
         "test_B1_everything_was_copied_in_the_last_45_minutes",
     ),
+    "B1_incomplete_copies": (
+        remember("last_copies", "blog/files", "long_ago"),
+        "test_B1_everything_was_copied_in_the_last_45_minutes",
+    ),
     "B1_wrong_key": (
         f"""sed -i -E 's/("AWS_SECRET_ACCESS_KEY": ")/\\1wrong/' {SETTINGS}""",
         "test_B1_everything_was_copied_in_the_last_45_minutes",

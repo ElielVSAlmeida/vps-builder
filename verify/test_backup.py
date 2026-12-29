@@ -6,12 +6,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from app_files import App
 from conftest import Server
-from kept_copies import gaps
+from kept_copies import gaps, lateness
 
 type Times = dict[str, list[datetime]]
 
-# A run every 20 minutes, one that failed, and a few minutes to copy.
-OLDEST_ALLOWED = timedelta(minutes=45)
 REHEARSED_WITHIN = timedelta(days=36)  # it runs on the first Saturday of the month
 TIMERS = ("vps-backup.timer", "vps-backup-clean.timer", "vps-backup-rehearse.timer")
 WRONG_PASSWORD = "12"  # restic's exit code for it
@@ -58,16 +56,24 @@ def now(server: Server, expected: list[str]) -> datetime:
     return datetime.fromtimestamp(int(server.as_root("date +%s")), UTC)
 
 
-def test_B1_everything_was_copied_in_the_last_45_minutes(
-    times: Times, now: datetime
-) -> None:
-    newest = {part: max(found, default=None) for part, found in times.items()}
-    late = {
-        part: f"last copy: {time or 'never'}"
-        for part, time in newest.items()
-        if time is None or now - time > OLDEST_ALLOWED
+@pytest.fixture(scope="module")
+def complete(listed: list[dict[str, str]]) -> dict[str, datetime]:
+    """The last copy of each part that has everything, as the server remembers it."""
+    return {
+        f"{copy['app']}/{copy['part']}": datetime.fromisoformat(copy["last"])
+        for copy in listed
+        if copy["last"]
     }
-    assert not late, f"see 'journalctl -u vps-backup' on the server: {late}"
+
+
+def test_B1_everything_was_copied_in_the_last_45_minutes(
+    times: Times, complete: dict[str, datetime], now: datetime
+) -> None:
+    late = {
+        part: lateness(found, complete.get(part), now) for part, found in times.items()
+    }
+    wrong = {part: problem for part, problem in late.items() if problem}
+    assert not wrong, f"see 'journalctl -u vps-backup' on the server: {wrong}"
 
 
 def test_B1_copies_are_made_and_cleaned_up_by_themselves(

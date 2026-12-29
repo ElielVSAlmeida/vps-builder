@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from kept_copies import gaps
+from kept_copies import gaps, lateness
 
 NOW = datetime(2026, 12, 29, 12, tzinfo=UTC)
 # What restic keeps: 24 hourly, 7 daily, 4 weekly and 12 monthly.
@@ -37,3 +37,12 @@ def test_B4_missing_old_copies_are_noticed() -> None:
 
 def test_B4_no_copies_at_all_are_noticed() -> None:
     assert len(gaps([], NOW - timedelta(days=200), NOW)) == 2
+
+
+def test_B1_the_newest_copy_has_to_be_recent_and_complete() -> None:
+    recent, old = NOW - timedelta(minutes=44), NOW - timedelta(minutes=46)
+    assert lateness([old, recent], recent, NOW) is None
+    assert lateness([], None, NOW) == "last copy: never"
+    assert lateness([old], old, NOW) == f"last copy: {old}"
+    assert lateness([old, recent], old, NOW) == f"last complete copy: {old}"
+    assert lateness([recent], None, NOW) == "last complete copy: never"
