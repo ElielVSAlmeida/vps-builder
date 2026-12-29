@@ -7,14 +7,24 @@
     mode: "0755"
   loop: "{{ [__server_programs_folder] + __server_programs_packages | map('regex_replace', '^', __server_programs_folder ~ '/') }}"
 
-- name: Install our own programs
+# Asking the server about each file takes as long as copying it, so ask once for all.
+- name: Look at the programs that are already there
+  ansible.builtin.find:
+    paths: "{{ __server_programs_folder }}"
+    patterns: "*.py"
+    recurse: true
+    get_checksum: true
+    checksum_algorithm: sha256
+  register: __server_programs_present
+
+- name: Install our own programs that are missing or not as they should be
   ansible.builtin.copy:
     src: "{{ item }}"
     dest: "{{ __server_programs_folder }}/{{ item | dirname | basename }}/{{ item | basename }}"
     owner: root
     group: root
     mode: "0644"
-  loop: "{{ __server_programs_files }}"
+  loop: "{{ __server_programs_to_copy }}"
   loop_control:
     label: "{{ item | dirname | basename }}/{{ item | basename }}"
   register: __server_programs_installed

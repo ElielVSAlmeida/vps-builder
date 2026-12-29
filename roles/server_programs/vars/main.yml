@@ -8,3 +8,21 @@ __server_programs_files: >-
   {%- set _ = found.extend(lookup('ansible.builtin.fileglob', package ~ '/*.py', wantlist=True) | sort) -%}
   {%- endfor -%}
   {{ found }}
+
+# Those that are not there with the right content, owner and rights.
+__server_programs_to_copy: >-
+  {%- set right = {} -%}
+  {%- for file in __server_programs_present.files -%}
+  {%- if [file.uid, file.gid, file.mode] == [0, 0, '0644'] -%}
+  {%- set _ = right.update({file.path: file.checksum}) -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {%- set found = [] -%}
+  {%- for program in __server_programs_files -%}
+  {%- set path = [__server_programs_folder, program | dirname | basename, program | basename] | join('/') -%}
+  {%- set content = lookup('ansible.builtin.file', program, rstrip=False) -%}
+  {%- if right.get(path) != content | hash('sha256') -%}
+  {%- set _ = found.append(program) -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {{ found }}
