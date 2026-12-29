@@ -29,6 +29,7 @@
 - **The web server's numbers** have the label `container` instead of `version`. The A/B version is part of the container's name.
 - **The long-term copy** is a program of its own, `vps_archive`, with the role `archive`. It shares only the storage with `vps_backup`. It collects every 5 minutes without a key or internet, and uploads once an hour.
 - **A restore never picks an archive,** because archives have another tag and the backup program looks only for its own.
+- **After the review of 2026-12-29:** an app with an endless answer no longer hides the numbers of the others. The long-term copy watches both of its steps, and a day stays on the server until all of it was collected. There is an alert for logs that do not arrive. Monitoring is installed after everything else, and `--tags access` tells the collector about new devices.
 - **The load test** uses the test app `blog`, which is the same kind of program as the example app, and a server with 3 GB. It stops when 5% take longer than half a second.
 
 ## Names used everywhere
@@ -61,8 +62,9 @@ monitoring_heartbeat_url: ...    # the address of the check at Healthchecks.io
 | `vps_backup_rehearsal_ok` | `app` |
 | `vps_deploy_failed` | `app`, `release` |
 | `vps_expires_seconds` | `what`: a domain, `registry token` or `cloudflare certificate` |
+| `vps_archive_last_success_seconds` | `step`: `collect` or `upload` |
 | `vps_metrics_written_seconds` | none, so that an old file is noticed |
-| `web_requests_total`, `web_request_seconds` | `app`, `version`, `status` (such as `5xx`) |
+| `web_requests_total`, `web_request_seconds` | `app`, `container`, `status` (such as `5xx`) |
 
 The last row is counted by the collector from Caddy's access log, because only that log knows the A/B version. Every number and line also has `server`. Logs have `server`, `app` and `container`, or `server` and `unit`. Lines about a login that no device of the config made also get `event="strange_login"`.
 
