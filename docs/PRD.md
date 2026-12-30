@@ -199,7 +199,7 @@ The focus is the containers that serve users. On the server itself, only resourc
 |---|---|
 | M1 | Per app: up or down, health, restarts, CPU, memory, requests, error rate, response time and logs |
 | M2 | Server: CPU, memory, disk, network and login events only |
-| M3 | Every public site is checked from outside |
+| M3 | Every public site is checked from outside: the two the owner chooses every minute, the others as often as the free plan has room for |
 | M4 | Apps write JSON logs with a request ID; secrets and personal data are left out |
 | M5 | Logs are capped on the server and searchable for 14 days in the hosted service |
 | M6 | If monitoring fails, the apps keep running normally |
@@ -210,7 +210,7 @@ The focus is the containers that serve users. On the server itself, only resourc
 
 **Alerts (by email):**
 
-- **Apps:** site down for 1 minute, failed deploy, container restarting repeatedly, app above 90% of its memory limit, certificate expiring within 14 days.
+- **Apps:** site down for 1 minute (for sites that are checked less often: two failed checks in a row), app not answering its own health check for 2 minutes, failed deploy, container restarting repeatedly, app above 90% of its memory limit, certificate expiring within 14 days.
 - **Server:** disk above 80%, sustained swap use, no data for 5 minutes, latest backup older than 45 minutes.
 - **Suspicious login:** any login through the provider's console or from a device not in the config, 5 failed logins in 10 minutes, or 3 failed `sudo` passwords in a row.
 
@@ -218,7 +218,7 @@ The focus is the containers that serve users. On the server itself, only resourc
 
 **Archive cost:** even at the free plan's full 50 GB of logs a month with no compression, 13 months is 650 GB, or about $4.50 a month at Backblaze's price [9]. Real use should be far lower.
 
-**Free plan limits (Grafana Cloud [8]):** 10,000 metric series, 50 GB of logs a month, 14 days of retention, 3 users and 100,000 outside checks a month. Checking once a minute from one location covers 2 sites; more sites need a longer interval or another service. The pricing page does not say whether alerting is included, so confirm that before phase 4.
+**Free plan limits (Grafana Cloud [8]):** 10,000 metric series, 50 GB of logs a month, 14 days of retention, 3 users and 100,000 outside checks a month. Checking once a minute from one location covers 2 sites, and the others share what is left: a third site is checked every 5 minutes. Grafana's documentation mentions up to 500 alert rules on the free plan, but no page gives a limit for emails or says what happens to an account that nobody visits. That is why a second free service sends an email when Grafana's alerts themselves stop.
 
 ## 9. Performance and resources
 
@@ -229,6 +229,7 @@ The focus is the containers that serve users. On the server itself, only resourc
 | R3 | A small swap file absorbs short spikes; sustained use raises an alert |
 | R4 | Unused images are removed weekly, except the releases kept for rollback |
 | R5 | A load test with a reference app records what the smallest supported server can handle |
+| R6 | A server with more apps than processors minus one gives a warning, never a refusal; databases, background jobs and A/B versions do not count as apps |
 
 **Smallest supported server:** 2 vCPU, 4 GB memory, 40 GB disk, x86. **Recommended for several apps with databases:** 4 vCPU, 8 GB.
 

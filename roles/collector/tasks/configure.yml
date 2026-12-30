@@ -1,0 +1,46 @@
+# Its package leaves this folder open to the collector itself.
+- name: Create the folder for its settings
+  ansible.builtin.file:
+    path: /etc/alloy
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the token that can only send (M2)
+  ansible.builtin.copy:
+    content: "{{ collector_token }}"
+    dest: /etc/alloy/token
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  register: __collector_secret
+
+- name: Write the certificate authority of the test machines
+  ansible.builtin.copy:
+    content: "{{ collector_ca }}"
+    dest: "{{ __collector_ca_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: collector_ca | length > 0
+
+- name: Write what it reads and where it sends that
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: /etc/alloy/config.alloy
+    owner: root
+    group: root
+    mode: "0644"
+    validate: alloy validate %s
+  register: __collector_settings
+
+- name: Install its unit, with less rights than the one of the package
+  ansible.builtin.template:
+    src: alloy.service.j2
+    dest: /etc/systemd/system/alloy.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: __collector_unit

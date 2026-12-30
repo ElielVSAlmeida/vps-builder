@@ -6,6 +6,7 @@ import subprocess
 import sys
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -70,6 +71,10 @@ class Server:
 
     def works_as_operator(self, script: str) -> bool:
         return self._run(script, become=False).get("rc") == 0
+
+    def now(self) -> datetime:
+        """The server's clock (H4). The one of the computer that runs this can be wrong."""
+        return datetime.fromtimestamp(int(self.as_operator("date +%s")), UTC)
 
 
 @pytest.fixture(scope="module")

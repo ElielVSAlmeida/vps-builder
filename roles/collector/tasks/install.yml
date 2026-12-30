@@ -1,0 +1,45 @@
+# No module tells the version of one package without reading all of them.
+- name: Ask which version is installed
+  ansible.builtin.command:
+    argv: [dpkg-query, --show, '--showformat=${Version}', alloy]
+  register: __collector_installed
+  changed_when: false
+  failed_when: false # not installed yet
+  check_mode: false
+
+# With a checksum, and not from Grafana's own package source: the server would then trust
+# that source for every other package too.
+- name: Install the pinned version
+  when: __collector_installed.stdout != __collector_version ~ '-1'
+  block:
+    - name: Download it
+      ansible.builtin.get_url:
+        url: "https://github.com/grafana/alloy/releases/download/v{{ __collector_version }}/\
+          alloy-{{ __collector_version }}-1.{{ __collector_build.name }}.deb"
+        dest: "{{ __collector_package }}"
+        checksum: sha256:{{ __collector_build.sha256 }}
+        owner: root
+        group: root
+        mode: "0600"
+      register: __collector_download
+      until: __collector_download is succeeded
+      retries: 3
+      delay: 5
+
+    - name: Install it
+      ansible.builtin.apt:
+        deb: "{{ __collector_package }}"
+      when: not ansible_check_mode # a preview did not download it
+      register: __collector_new
+
+    - name: Delete the download
+      ansible.builtin.file:
+        path: "{{ __collector_package }}"
+        state: absent
+
+# The package writes the same shell in another way. The hardening, which comes earlier, would
+# correct that in the next run, and a second run has to change nothing (H1).
+- name: Give its account the shell of the other system accounts
+  ansible.builtin.user:
+    name: alloy
+    shell: /usr/sbin/nologin

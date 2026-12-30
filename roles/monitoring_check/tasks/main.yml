@@ -1,0 +1,33 @@
+# Never print a value, also when it is wrong: someone may have mixed up the fields. A
+# failed loop prints its item, so it goes over the names only.
+- name: Refuse missing or impossible monitoring settings (M1, M2)
+  ansible.builtin.assert:
+    that: __monitoring_check_values[item] is match(__monitoring_check_rules[item].pattern)
+    fail_msg: >-
+      Your config repo has no usable {{ item }}. Expected {{ __monitoring_check_rules[item].expected }}.
+      See docs/setup.md, step 10. Without group_vars/all.sops.yml, nothing is watched.
+      Nothing was changed.
+    quiet: true
+  loop: "{{ __monitoring_check_rules | list }}"
+  when: monitoring_check_settings | length > 0
+
+- name: Refuse more websites to check every minute than are free (M3)
+  ansible.builtin.assert:
+    that: __monitoring_check_important | length <= 2
+    fail_msg: >-
+      These app files have outside_check: every_minute: {{ __monitoring_check_important | join(', ') }}.
+      Expected at most 2 on all servers together, because the free plan has no room for more.
+      Nothing was changed.
+    quiet: true
+  vars:
+    # Not fileglob, which finds nothing when a folder has a * in its name.
+    __monitoring_check_files: >-
+      {{ query('community.general.filetree', monitoring_check_apps ~ '/') | map(attribute='path')
+         | select('match', '^[^/]+/[^/]+\.yml$') | reject('search', '\.sops\.yml$') | sort }}
+    __monitoring_check_important: >-
+      {%- set found = [] -%}
+      {%- for file in __monitoring_check_files
+          if (lookup('ansible.builtin.file', monitoring_check_apps ~ '/' ~ file) | from_yaml).outside_check is defined -%}
+      {%- set _ = found.append(file) -%}
+      {%- endfor -%}
+      {{ found }}

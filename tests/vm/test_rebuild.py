@@ -69,7 +69,9 @@ def test_B3_B6_a_lost_server_and_hidden_backups_come_back(tmp_path: Path) -> Non
     time.sleep(2)
     hide_everything()
     assert "have disappeared" in bench.as_root("vps-backup prepare || true")
-    assert bench.verify("-k", "B1").returncode != 0, "NOT NOTICED"
+    # Its whole name, because "B1" is also in "web1", which every check has in its name.
+    hidden = bench.verify("-k", "test_B1_everything_was_copied")
+    assert hidden.returncode == 1, "NOT NOTICED"
 
     began = time.monotonic()
     bench.storage(MAKE_BUCKET)

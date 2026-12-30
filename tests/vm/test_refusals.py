@@ -106,9 +106,15 @@ def person_named_like_provider_account(inventory: dict[str, Any]) -> None:
     inventory["servers"]["hosts"]["web1"]["provider_user"] = "alice"
 
 
+def too_little_memory_for_both(shop: dict[str, Any]) -> None:
+    """web1 has 3 GB. shop alone would fit, but not next to blog and its databases."""
+    shop["memory"] = "1500m"
+
+
 INVENTORY = "inventory.yml"
 EVERYONE = "group_vars/all.yml"
 SERVER = "host_vars/web1/main.yml"
+SHOP = "apps/web1/shop.yml"
 
 
 @pytest.mark.parametrize(
@@ -133,6 +139,12 @@ SERVER = "host_vars/web1/main.yml"
             person_named_like_provider_account,
             "alice",
             id="A5_provider_name",
+        ),
+        pytest.param(
+            SHOP,
+            too_little_memory_for_both,
+            "The memory limits of all apps, databases and workers add up to",
+            id="R2_memory",
         ),
     ],
 )

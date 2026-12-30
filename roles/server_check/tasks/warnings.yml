@@ -1,0 +1,12 @@
+# One processor is left for the system, Docker and the web server. Memory is the hard limit
+# (R2), so this only warns: apps that are seldom busy can share a processor.
+- name: Warn about more apps than the processors can serve well (R6)
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ inventory_hostname }} has {{ server_check_apps }} apps on {{ __server_check_processors }}
+      processors. More than {{ __server_check_enough }} can slow each other down when they are busy
+      at the same time.
+  when: server_check_apps | int > __server_check_enough | int
+  vars:
+    __server_check_processors: "{{ ansible_facts.processor_vcpus }}"
+    __server_check_enough: "{{ [1, (__server_check_processors | int) - 1] | max }}"

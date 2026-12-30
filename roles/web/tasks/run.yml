@@ -12,6 +12,7 @@
   loop_control:
     label: "{{ item.path }}"
 
+# Cloudflare's is in its settings too. The file is for the alert about certificates that expire.
 - name: Write the certificates it trusts (N5)
   ansible.builtin.copy:
     content: "{{ item.content }}"

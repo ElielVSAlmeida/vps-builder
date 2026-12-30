@@ -4,6 +4,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+EnvironmentFile=/etc/internet/grafana.env
 ExecStart=/usr/local/bin/caddy run --config /etc/internet/Caddyfile
 Restart=on-failure
 

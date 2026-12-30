@@ -1,0 +1,10 @@
+[Unit]
+Description=Stands in for the numbers of Grafana Cloud.
+
+[Service]
+User=watching
+ExecStart=/usr/local/bin/prometheus --config.file=/etc/internet/prometheus.yml --storage.tsdb.path=/srv/watching/numbers --storage.tsdb.retention.time=2d --web.listen-address=127.0.0.1:9090 --web.enable-remote-write-receiver --web.enable-otlp-receiver
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -17,7 +17,11 @@ ONLY_FOR_THE_TEST_MACHINES = {
     "web_acme_directory",
     "web_acme_root",
     "backup_storage_ca",
+    "monitoring_ca",
 }
+# Not in the example config, because a file without a setting cannot be encrypted.
+MONITORING = "group_vars/all.sops.yml"
+EXAMPLE_MONITORING = PROJECT / "examples" / "monitoring" / "all.sops.yml"
 # Commented out in the example, because a server without apps does not need them.
 WAITS_FOR_THE_FIRST_APP = re.compile(r"^# ((?:  )?(?:- \{|[a-z_]+: ?).*)$", re.M)
 NOT_IN_THE_TEST_CONFIG = {"registry_logins"}  # tests/vm/test_example_app.py adds it
@@ -51,7 +55,7 @@ def test_S9_example_has_the_same_files(tested: dict[str, make_config.Settings]) 
         for file in EXAMPLE_CONFIG.rglob("*.yml")
         if ".github" not in file.parts
     }
-    assert example == {file for file in tested if not file.startswith("apps/")}
+    assert {*example, MONITORING} == {f for f in tested if not f.startswith("apps/")}
 
 
 def test_S9_example_has_the_same_settings(
@@ -60,7 +64,8 @@ def test_S9_example_has_the_same_settings(
     for file, settings in tested.items():
         if file.startswith("apps/"):
             continue
-        text = (EXAMPLE_CONFIG / file).read_text()
+        place = EXAMPLE_MONITORING if file == MONITORING else EXAMPLE_CONFIG / file
+        text = place.read_text()
         if file.endswith(".sops.yml"):
             text = WAITS_FOR_THE_FIRST_APP.sub(r"\1", text)
         example = yaml.safe_load(text)

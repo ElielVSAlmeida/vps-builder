@@ -30,6 +30,14 @@ def make_keys() -> str:
         openssl ec -in blog.pem -pubout 2>/dev/null""")
 
 
+def replace_key() -> str:
+    """The old one stays, as the signer "old". Returns the public half of the new one."""
+    return bench.as_root(f"""set -e; umask 077; cd {FOLDER}
+        for half in pem key pub; do mv blog.$half old.$half; done
+        openssl ecparam -name prime256v1 -genkey -noout -out blog.pem 2>/dev/null
+        openssl ec -in blog.pem -pubout 2>/dev/null""")
+
+
 def follow_releases(folder: Path) -> Path:
     """A config repo in which blog follows releases from a private registry."""
     login, key = private_registry.start(), make_keys()
@@ -114,8 +122,14 @@ def wait_until_running(digest: str, seconds: int, service: str = "web") -> float
 def look_now() -> None:
     """What the timer does every minute. The service fails when a release is refused.
 
-    While it is busy, this waits until it is done and has written down how it went.
+    Returns when it is done and has written down how it went.
     """
+    # A start while it is busy only joins that look, which may have asked the registry before
+    # the tag moved. A deploy of blog is busy for 5 seconds after its container is there.
     # Without the reset, systemd silently skips the sixth start within 10 seconds.
-    bench.as_root("""systemctl reset-failed vps-deploy.service
-        systemctl start vps-deploy.service || true""")
+    bench.as_root(
+        """state() { systemctl show --property ActiveState --value vps-deploy.service; }
+        while [ "$(state)" = activating ]; do sleep 0.2; done
+        systemctl reset-failed vps-deploy.service
+        systemctl start vps-deploy.service || true"""
+    )

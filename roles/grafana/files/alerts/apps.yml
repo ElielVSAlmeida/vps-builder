@@ -1,0 +1,125 @@
+# One email per alert and server, a reminder after 12 hours, and one when it is over.
+# {{ $labels.app }} is Grafana's way to name the app. To change a limit, change it here and
+# run bin/apply.
+- name: Site down
+  source: metrics
+  # The checks that run every minute. Its name begins with SERVER/APP: see vps_grafana/checks.py.
+  query: >-
+    label_replace(label_replace(
+    min by (job, instance) (probe_success{job=~"[^/]+/[^/]+"}),
+    "server", "$1", "job", "([^/]+)/.+"), "app", "$1", "job", "[^/]+/([^/]+).*")
+  below: 1
+  for: 1m
+  says: &site_down >-
+    {{ $labels.instance }} of {{ $labels.app }} on {{ $labels.server }} cannot be reached from the
+    internet. If no other alert arrives, look at the domain and its certificate at Cloudflare,
+    then run bin/verify.
+
+- name: Site down for longer
+  source: metrics
+  # The ones that are checked less often. One failed check alone can be a short network problem.
+  query: >-
+    label_replace(label_replace(
+    min by (job, instance) (last_over_time(probe_success{job=~".+/every-.+"}[65m])),
+    "server", "$1", "job", "([^/]+)/.+"), "app", "$1", "job", "[^/]+/([^/]+).*")
+  below: 1
+  for: SLOW_MINUTES
+  says: *site_down
+
+- name: App not healthy
+  source: metrics
+  query: min by (server, app, container) (vps_app_healthy)
+  below: 1
+  for: 2m
+  says: >-
+    {{ $labels.app }} on {{ $labels.server }} does not answer 200 at its health address
+    (container {{ $labels.container }}). Visitors probably see an error. Its log is on the
+    dashboard "One app".
+
+- name: Container restarts
+  source: metrics
+  # Grafana estimates what happened between two numbers, so 3 restarts are a bit more than 3.
+  query: max by (server, app, container) (increase(vps_container_restarts_total[10m]))
+  above: 2.5
+  for: 0s
+  says: >-
+    The container {{ $labels.container }} of {{ $labels.app }} on {{ $labels.server }} stopped
+    and started again 3 times in 10 minutes. The last lines of its log usually say why.
+
+- name: App short of memory
+  source: metrics
+  query: >-
+    max by (server, app, container)
+    (100 * vps_container_memory_bytes / vps_container_memory_limit_bytes)
+  above: 90
+  for: 5m
+  says: >-
+    The container {{ $labels.container }} of {{ $labels.app }} on {{ $labels.server }} uses
+    {{ printf "%.0f" $values.value.Value }}% of its memory. At 100% it is stopped. Raise "memory"
+    in the app's file, or find out what grows.
+
+- name: Failed deploy
+  source: metrics
+  query: max by (server, app, release) (vps_deploy_failed)
+  above: 0
+  for: 0s
+  says: >-
+    The newest "{{ $labels.release }}" of {{ $labels.app }} was refused on {{ $labels.server }}, or
+    taken back because it did not work. The version from before is running. To see why, run
+    this on the server: sudo journalctl -u vps-deploy
+
+- name: Backup late
+  source: metrics
+  # Without those that were never copied: a new app gets its first copy within 20 minutes.
+  query: max by (server, app, part) (time() - (vps_backup_last_copy_seconds > 0)) / 60
+  above: 45
+  for: 0s
+  says: >-
+    The newest copy of {{ $labels.app }} ({{ $labels.part }}) on {{ $labels.server }} is
+    {{ printf "%.0f" $values.value.Value }} minutes old, instead of 20. To see why, run this on the
+    server: sudo journalctl -u vps-backup
+
+- name: Never backed up
+  source: metrics
+  query: min by (server, app, part) (vps_backup_last_copy_seconds)
+  below: 1
+  for: 45m
+  says: >-
+    There is no copy of {{ $labels.app }} ({{ $labels.part }}) on {{ $labels.server }} yet. To see
+    why, run this on the server: sudo journalctl -u vps-backup
+
+- name: Restore test failed
+  source: metrics
+  query: min by (server, app) (vps_backup_rehearsal_ok)
+  below: 1
+  for: 0s
+  says: >-
+    The monthly test could not load the backup of {{ $labels.app }} on {{ $labels.server }}. Treat
+    it as if there were no backup, and run bin/verify to see which part.
+
+- name: Long-term copy late
+  source: metrics
+  # Two steps: the server collects its logs, and uploads what it collected.
+  query: max by (server, step) (time() - vps_archive_last_success_seconds) / 3600
+  above: 6
+  for: 0s
+  says: >-
+    The long-term copy of the logs of {{ $labels.server }} is late: the step "{{ $labels.step }}"
+    last worked {{ printf "%.0f" $values.value.Value }} hours ago, instead of 1. The logs wait on
+    the server, but not forever. To see why, run this on the server:
+    sudo journalctl -u vps-archive-{{ $labels.step }}
+
+- name: Log lines left out
+  source: metrics
+  # The collector starts counting an app at its first lost line, and "increase" does not see
+  # what a new count begins with. So a count that did not exist an hour ago counts in full.
+  query: >-
+    sum by (server, label_value) (
+    (loki_process_dropped_lines_by_label_total
+    unless loki_process_dropped_lines_by_label_total offset 1h)
+    or increase(loki_process_dropped_lines_by_label_total[1h]))
+  above: 0
+  for: 5m
+  says: >-
+    {{ $labels.label_value }} on {{ $labels.server }} wrote more than 50 lines a second, so some
+    are missing in Grafana. All of them are still on the server and in the long-term copy.

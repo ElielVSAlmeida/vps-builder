@@ -25,7 +25,9 @@ SHOP = "apps/web1/shop.yml"
 SECRETS = "apps/web1/blog.sops.yml"
 SERVER = "host_vars/web1/main.yml"
 SERVER_SECRETS = "host_vars/web1/secrets.sops.yml"
+MONITORING = "group_vars/all.sops.yml"
 CONNECTED = "TASK [connection : "
+OWNER_TOKEN = "glsa_" + token_hex(20)
 TOO_SHORT = token_hex(8)
 WRONG_KIND = "github_pat_" + token_hex(20)
 KEY_TEXT = token_hex(32)
@@ -298,6 +300,26 @@ MISTAKES = {
         lambda inventory: inventory["servers"]["hosts"].update(web2=twin()),
         ("Two servers have the same backup_storage.url",),
     ),
+    "M1_no_email": Mistake(
+        MONITORING,
+        lambda values: values["monitoring"].pop("email"),
+        ("no usable monitoring.email", "docs/setup.md"),
+    ),
+    "M2_powerful_token_for_the_servers": Mistake(
+        MONITORING,
+        lambda values: values.update(monitoring_server_token=OWNER_TOKEN),
+        ("no usable monitoring_server_token", "does not begin with glsa_"),
+    ),
+    "M2_wrong_address": Mistake(
+        MONITORING,
+        lambda values: values["monitoring"]["logs"].update(url="https://example.com"),
+        ("no usable monitoring.logs.url", "/loki/api/v1/push"),
+    ),
+    "M3_unknown_word_for_the_outside_check": Mistake(
+        SHOP,
+        lambda app: app.update(outside_check="always"),
+        ("outside_check", "every_minute"),
+    ),
 }
 
 
@@ -377,6 +399,23 @@ def test_S2_a_weak_password_is_not_printed(answers: dict[str, str], name: str) -
 
 def test_S10_a_wrong_token_is_not_printed(answers: dict[str, str]) -> None:
     assert WRONG_KIND not in answers["S10_token_that_github_refuses"]
+
+
+def test_M2_a_wrong_token_is_not_printed(answers: dict[str, str]) -> None:
+    assert OWNER_TOKEN not in answers["M2_powerful_token_for_the_servers"]
+
+
+def test_M3_a_third_important_website_is_refused(repo: ConfigRepo) -> None:
+    config = repo.copy("important-websites")
+    for file in (BLOG, SHOP):
+        repo.change(config, file, lambda app: app.update(outside_check="every_minute"))
+    third = yaml.safe_load((config / SHOP).read_text())
+    third["domains"] = ["third.example.com"]
+    (config / "apps/web1/third.yml").write_text(yaml.safe_dump(third))
+    answer = repo.apply(config)
+    assert "web1/blog.yml, web1/shop.yml, web1/third.yml" in answer
+    assert "at most 2 on all servers together" in answer
+    assert CONNECTED not in answer
 
 
 def test_C5_a_private_key_is_not_printed(answers: dict[str, str]) -> None:

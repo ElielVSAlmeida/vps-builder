@@ -13,6 +13,7 @@ pytestmark = pytest.mark.usefixtures("installed_server")
 
 SSHD = "/etc/ssh/sshd_config"
 JOURNAL = "/etc/systemd/journald.conf.d/90-vps-builder.conf"
+LOGS_MOUNT = r"/etc/systemd/system/run-vps\x2dlogs.mount"
 
 
 @pytest.mark.parametrize(
@@ -68,6 +69,11 @@ JOURNAL = "/etc/systemd/journald.conf.d/90-vps-builder.conf"
             "timedatectl set-timezone Asia/Tokyo",
             "test_H2_updates_install_at_night",
             id="H2_daytime",
+        ),
+        pytest.param(
+            f"sed -i 's/nofail,//' '{LOGS_MOUNT}' && systemctl daemon-reload",
+            "test_H2_nothing_is_left_out_at_the_next_restart",
+            id="H2_circle",
         ),
         pytest.param(
             "systemd-run python3 -m http.server 8000",

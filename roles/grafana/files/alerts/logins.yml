@@ -1,0 +1,46 @@
+- name: Strange login
+  source: logs
+  query: sum by (server) (count_over_time({event="strange_login"}[5m]))
+  above: 0
+  for: 0s
+  says: >-
+    Someone logged in to {{ $labels.server }} from an address that is no device in my-servers, or
+    through the provider's console. If it was not you, follow "After an attack" in docs/setup.md.
+
+- name: Failed logins
+  source: logs
+  # One line for each attempt that ended without a login. Not in "session", which only begins
+  # after one.
+  query: >-
+    sum by (server) (count_over_time({unit="ssh.service"}
+    |~ "(invalid|authenticating) user .+ \\[preauth\\]" [10m]))
+  above: 4
+  for: 0s
+  says: >-
+    {{ printf "%.0f" $values.value.Value }} logins to {{ $labels.server }} failed within 10 minutes.
+    Only the devices in my-servers can even try, so look at those first.
+
+- name: Wrong passwords in a row
+  source: metrics
+  # From the server's lockout, which starts again after a right one. The log cannot tell:
+  # sudo writes one line there for up to three wrong ones.
+  query: max by (server, user) (vps_wrong_passwords)
+  above: 2
+  for: 0s
+  says: >-
+    Someone on {{ $labels.server }} typed {{ printf "%.0f" $values.value.Value }} wrong passwords in
+    a row as {{ $labels.user }}, for sudo or in the provider's console. If it was not you, follow
+    "After an attack" in docs/setup.md.
+
+- name: Failed sudo
+  source: logs
+  # Whoever took over an account can empty its lockout, but not take lines out of the log.
+  query: >-
+    sum by (server) (count_over_time({unit="session"}
+    |= "pam_unix(sudo:auth): authentication failure" [10m]))
+  above: 2
+  for: 0s
+  says: >-
+    sudo on {{ $labels.server }} ended with a wrong password
+    {{ printf "%.0f" $values.value.Value }} times within 10 minutes. If it was not you, follow
+    "After an attack" in docs/setup.md.

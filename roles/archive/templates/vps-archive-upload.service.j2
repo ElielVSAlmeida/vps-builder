@@ -1,0 +1,21 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Bring the logs and numbers to the storage
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vps-archive upload
+# After days without the storage, there can be 3 GB to bring. The next one goes on from there.
+TimeoutStartSec=30min
+# The apps come first.
+Nice=15
+CPUWeight=10
+IOWeight=10
+ProtectSystem=strict
+ReadWritePaths=/run /var/lib/vps-archive /var/cache/vps-backup
+InaccessiblePaths=/srv
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true

@@ -1,0 +1,8 @@
+# Always on. Healthchecks.io emails the owner when this stops arriving, because then no other
+# alert would arrive either.
+- name: Still working
+  source: metrics
+  query: vector(1)
+  above: 0
+  for: 0s
+  says: Grafana looks at the numbers and can send messages.

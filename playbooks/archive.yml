@@ -1,0 +1,64 @@
+# Started by bin/archive, which sets every archive_ variable.
+- name: Bring one day of logs and numbers here (M10)
+  hosts: servers
+  gather_facts: false
+  become: true
+  tasks:
+    # Ansible would also take the name of a group, and write one file for all servers in it.
+    - name: Refuse more than one server at once
+      ansible.builtin.assert:
+        that: inventory_hostname == archive_server
+        fail_msg: "'{{ archive_server }}' is not the name of one server. Expected one of: {{ groups.servers | join(', ') }}"
+        quiet: true
+      become: false
+
+    # Owned by your account, because Ansible keeps a file that only root may read in memory
+    # while it brings it here.
+    - name: Create a folder that only you can read
+      ansible.builtin.tempfile:
+        state: directory
+      become: false
+      register: __archive_folder
+
+    - name: Bring the day here
+      vars:
+        __archive_there: "{{ __archive_folder.path }}/day.jsonl.gz"
+      block:
+        # In the background of the server, so that a lost connection does not cut it off.
+        - name: Get it from the storage
+          ansible.builtin.command:
+            argv: [/usr/local/sbin/vps-archive, read, "{{ archive_day }}", "{{ __archive_there }}"]
+          changed_when: true
+          failed_when: false # the next step says why
+          async: 3600
+          poll: 2
+          register: __archive_result
+
+        - name: Say what went wrong
+          ansible.builtin.fail:
+            msg: "{{ __archive_answer.reason | default(__archive_result.stderr | default('unknown'), true) }}"
+          vars:
+            __archive_answer: "{{ __archive_result.stdout_lines | default([]) | last | default('{}', true) | from_json }}"
+          when: __archive_result.rc | default(1) != 0
+
+        - name: Give it to your account
+          ansible.builtin.file:
+            path: "{{ __archive_there }}"
+            owner: "{{ ansible_user }}"
+            mode: "0600"
+
+        - name: Copy it to this computer
+          ansible.builtin.fetch:
+            src: "{{ __archive_there }}"
+            dest: "{{ archive_file }}"
+            flat: true
+          become: false
+
+        - name: Say where it is
+          ansible.builtin.debug:
+            msg: "{{ archive_file }} has everything of {{ archive_day }}. Look into it with: zcat {{ archive_file }} | less"
+      always:
+        - name: Remove it from the server
+          ansible.builtin.file:
+            path: "{{ __archive_folder.path }}"
+            state: absent

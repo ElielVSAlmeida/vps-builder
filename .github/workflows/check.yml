@@ -15,7 +15,7 @@ concurrency:
   group: check-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
-# GitHub bills private repos per started minute per job, so keep the jobs few.
+# Public repos have free minutes, so the long tests run side by side.
 jobs:
   repo:
     runs-on: ubuntu-26.04
@@ -37,12 +37,29 @@ jobs:
       - name: Lint Ansible
         run: uv run --locked ansible-lint --offline
 
-  # Takes about two hours, so it runs before a merge and not again after it. Start it by
+  # Takes an hour or more, so it runs before a merge and not again after it. Start it by
   # hand for anything that goes to main without a pull request.
   server:
     if: github.event_name != 'push'
+    name: server (${{ matrix.part }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 240 # takes about 180 on a laptop, and less on GitHub so far
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false # the other parts can still say what else is wrong
+      matrix:
+        # Each part installs a server of its own, which takes about 15 minutes. Keep them
+        # about equally long. Tests that start from the same saved state belong together.
+        include:
+          - part: access and apps
+            tests: >-
+              access_changes apps example_app first_run install interrupted_run preview
+              refusals root_provider verify_catches verify_catches_apps websites
+          - part: backups and secrets
+            tests: backup_trouble rebuild rehearsal restore secrets storage verify_catches_backups
+          - part: deploys
+            tests: ab_tests deploy_workflow deploys
+          - part: monitoring
+            tests: alerts archive collector load request_logs verify_catches_monitoring
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,4 +83,6 @@ jobs:
       - name: Start two fresh Ubuntu 26.04 machines
         run: tests/vm/start
       - name: Install, verify, repeat, and break things on purpose
-        run: uv run --locked pytest tests/vm
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: uv run --locked pytest --durations=15 $(printf 'tests/vm/test_%s.py ' $TESTS)

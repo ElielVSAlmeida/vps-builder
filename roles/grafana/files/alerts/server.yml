@@ -1,0 +1,78 @@
+- name: No data
+  source: metrics
+  # Every server of the config repo that sent something in the last 14 days.
+  query: >-
+    time() - max by (server)
+    (last_over_time(vps_metrics_written_seconds{server=~"SERVERS"}[14d]))
+  above: 300
+  for: 0s
+  says: >-
+    Nothing arrived from {{ $labels.server }} for 5 minutes. It is down, cannot reach the internet,
+    or the collector stopped. Until it is back, no other alert about it can arrive.
+
+- name: Disk almost full
+  source: metrics
+  query: >-
+    max by (server, device)
+    (100 - 100 * node_filesystem_avail_bytes / node_filesystem_size_bytes)
+  above: 80
+  for: 5m
+  says: >-
+    {{ $labels.device }} on {{ $labels.server }} is {{ printf "%.0f" $values.value.Value }}% full.
+    Databases stop working when it is 100%.
+
+- name: Server short of memory
+  source: metrics
+  # What moves to or from the disk, in pages of 4 kB. Linux also parks a little there that
+  # nobody uses, on servers with plenty of memory.
+  query: >-
+    sum by (server)
+    (rate(node_vmstat_pswpin[5m]) + rate(node_vmstat_pswpout[5m]))
+  above: 25
+  for: 15m
+  says: >-
+    {{ $labels.server }} has been using its disk as memory for 15 minutes, which makes every app
+    slow. The dashboard "Servers" shows which app needs the most.
+
+- name: Certificate expires
+  source: metrics
+  query: >-
+    min by (server, what)
+    (vps_expires_seconds{what!~"registry token|cloudflare certificate"} - time()) / 86400
+  below: 14
+  for: 1h
+  says: >-
+    The certificate of {{ $labels.what }} on {{ $labels.server }} expires in
+    {{ printf "%.0f" $values.value.Value }} days, and should have been renewed by now. To see why,
+    look for "tls.obtain" in the log of the container web-caddy-1.
+
+- name: Token or key expires
+  source: metrics
+  query: >-
+    min by (server, what)
+    (vps_expires_seconds{what=~"registry token|cloudflare certificate"} - time()) / 86400
+  below: 14
+  for: 0s
+  says: >-
+    The {{ $labels.what }} of {{ $labels.server }} expires in
+    {{ printf "%.0f" $values.value.Value }} days. docs/setup.md tells how to replace it.
+
+- name: Numbers missing
+  source: metrics
+  query: min by (server, source) (vps_metrics_source_ok)
+  below: 1
+  for: 10m
+  says: >-
+    {{ $labels.server }} cannot find out about its {{ $labels.source }}, so alerts about that cannot
+    arrive. To see why, run this on the server: sudo journalctl -u vps-metrics
+
+- name: Logs missing
+  source: metrics
+  # A server always has something to say: some of its programs run every minute.
+  query: sum by (server) (increase(loki_write_sent_entries_total[30m]))
+  below: 1
+  for: 0s
+  says: >-
+    No log line of {{ $labels.server }} reached Grafana for 30 minutes, so alerts about logins
+    cannot arrive. Look at Grafana Cloud whether this month's logs are used up, or run this on the
+    server: sudo journalctl -u alloy

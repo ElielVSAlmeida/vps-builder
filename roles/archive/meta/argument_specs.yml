@@ -1,0 +1,20 @@
+argument_specs:
+  main:
+    short_description: Keeps the logs and numbers for 13 months, in the storage of the backups (M9)
+    description:
+      - Needs the role backup, which wrote the settings of the storage, and the role metrics,
+        which writes the list of logs. The weekly cleaning of the backups also removes
+        archives that are too old.
+    options:
+      archive_collect_times:
+        type: str
+        required: true
+        description: When new lines are written down, as in systemd's OnCalendar.
+      archive_upload_times:
+        type: str
+        required: true
+        description: When they go to the storage.
+      archive_storage:
+        type: str
+        required: true
+        description: Address of the storage. A new one gets all days that are still here at once.

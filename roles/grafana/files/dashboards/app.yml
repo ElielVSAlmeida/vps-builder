@@ -1,0 +1,56 @@
+# In an A/B test the containers web and web-b are the two versions (P8).
+title: One app
+choices: [server, app, search]
+rows:
+  - - title: Answers at its health address
+      shows: yes_or_no
+      query: min by (server, container) (vps_app_healthy{server=~"$server", app=~"$app"})
+      name: "{{ container }} on {{ server }}"
+    - title: Newest release works
+      shows: yes_or_no
+      query: 1 - max by (server, release) (vps_deploy_failed{server=~"$server", app=~"$app"})
+      name: "{{ release }} on {{ server }}"
+    - title: Age of the newest backup
+      shows: number
+      unit: m
+      worse_above: [30, 45]
+      query: max by (server, part) (time() - vps_backup_last_copy_seconds{server=~"$server", app=~"$app"}) / 60
+      name: "{{ part }} on {{ server }}"
+  - - title: Visits per minute
+      shows: lines
+      query: 60 * sum by (server, container) (rate(web_requests_total{server=~"$server", app=~"$app"}[5m]))
+      name: "{{ container }} on {{ server }}"
+    - title: Visits per minute that ended with an error, or that the visitor gave up on
+      shows: lines
+      query: >-
+        60 * sum by (server, container)
+        (rate(web_requests_total{server=~"$server", app=~"$app", status=~"5xx|gave_up"}[5m]))
+      name: "{{ container }} on {{ server }}"
+  - - title: Half of the visits are answered within
+      shows: lines
+      unit: s
+      query: >-
+        histogram_quantile(0.5, sum by (server, container, le)
+        (rate(web_request_seconds_bucket{server=~"$server", app=~"$app"}[5m])))
+      name: "{{ container }} on {{ server }}"
+    - title: 95 of 100 visits are answered within
+      shows: lines
+      unit: s
+      query: >-
+        histogram_quantile(0.95, sum by (server, container, le)
+        (rate(web_request_seconds_bucket{server=~"$server", app=~"$app"}[5m])))
+      name: "{{ container }} on {{ server }}"
+  - - title: Memory, as part of its limit
+      shows: lines
+      unit: percent
+      query: >-
+        max by (server, container) (100 * vps_container_memory_bytes{server=~"$server", app=~"$app"}
+        / vps_container_memory_limit_bytes)
+      name: "{{ container }} on {{ server }}"
+    - title: Processors in use
+      shows: lines
+      query: sum by (server, container) (rate(vps_container_cpu_seconds_total{server=~"$server", app=~"$app"}[5m]))
+      name: "{{ container }} on {{ server }}"
+  - - title: Log. Type a word, or the ID of a request, in "search" above
+      shows: log
+      query: '{server=~"$server", app=~"$app"} |= "$search"'

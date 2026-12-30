@@ -1,5 +1,18 @@
 {{ ansible_managed | comment }}
+{# Secrets end up in all of these: links to change a password, cookies, logins (M4). #}
+{% macro without_secrets() %}
+		format filter {
+			request>headers delete
+			request>tls delete
+			resp_headers delete
+			user_id delete
+			request>uri regexp \?.* ""
+		}
+{% endmacro %}
 {
+	# What the web server itself has to say, which also quotes requests.
+	log default {
+{{ without_secrets() }}	}
 	admin unix//config/admin.sock
 	persist_config off
 	cert_issuer acme {
@@ -52,6 +65,8 @@
 	# visitor sent. Many frameworks build the links in their emails from them.
 	header_up X-Forwarded-Host {host}
 	header_up X-Forwarded-Proto {scheme}
+	# The same as in the log below, so that an app's own lines can be found with it (M4).
+	header_up X-Request-ID {http.request.uuid}
 	# A deploy replaces the container, which takes about two seconds. Visitors wait
 	# that long, instead of seeing an error (P4).
 	lb_try_duration 15s
@@ -72,7 +87,13 @@
 	tls {
 		client_auth {
 			mode require_and_verify
-			trust_pool file /etc/caddy/cloudflare.pem
+			# In here and not as the name of a file: when only that file changed, Caddy
+			# would see the same settings, and go on trusting the old certificate (S4).
+			trust_pool inline {
+{% for certificate in web_client_ca | regex_findall('-----BEGIN CERTIFICATE-----([^-]+)-----END') %}
+				trust_der {{ certificate.split() | join }}
+{% endfor %}
+			}
 		}
 	}
 }
@@ -101,6 +122,12 @@ https:// {
 {% if web_mode == 'cloudflare' %}
 	import only_our_zone
 {% endif %}
+	# One line for each request (M1), with its ID as "uuid". The container is the one that
+	# answered, so an A/B test shows which version it was.
+	log {
+{{ without_secrets() }}	}
+	log_append app {{ app.name }}
+	log_append container {http.reverse_proxy.upstream.host}
 	import safe_headers
 	# Caddy's own answers, such as 401 and 502, start without any header.
 	handle_errors {

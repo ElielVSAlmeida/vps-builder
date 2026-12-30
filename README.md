@@ -7,7 +7,7 @@
 Most hardening guides stop before Docker, and Docker then undoes part of their work: a port that a container publishes [goes around the `ufw` firewall](https://docs.docker.com/engine/network/packet-filtering-firewalls/). vps-builder sets up both together. It is made for people who rent a server and want to host public websites on it safely, without being a full-time system administrator.
 
 > [!WARNING]
-> **Not ready for real user data yet.** It has only been tried on virtual machines, not at a hosting provider, with Let's Encrypt, with Cloudflare, with Backblaze or with a real release on GitHub. See [Status](#status).
+> **Not ready for real user data yet.** It has only been tried on virtual machines, not at a hosting provider, with Let's Encrypt, with Cloudflare, with Backblaze, with a real release on GitHub, with Grafana Cloud or with Healthchecks.io. See [Status](#status).
 
 ## What you get
 
@@ -17,6 +17,7 @@ Most hardening guides stop before Docker, and Docker then undoes part of their w
 - **Databases in one line.** PostgreSQL, Redis and ClickHouse are ready to use, and so are background jobs. Another kind of database is one new folder.
 - **New versions by themselves.** Push to `main`, and GitHub tests, scans and signs your app. The server fetches it, checks your signature and makes a backup first. If the new version is not healthy, the old one stays. A/B tests and a private staging copy are part of it.
 - **Backups you can trust.** Every 20 minutes, encrypted on the server, at another company. The key on the server cannot delete them for good, and once a month the server loads the newest copies to prove that they work.
+- **An email when something is wrong,** such as a website that is down, a full disk, a late backup or a strange login. Dashboards show how each app and server is doing, and logs are kept for 13 months. This uses free accounts at Grafana Cloud and Healthchecks.io.
 - **Security updates at night,** with a restart only when one is needed.
 - **A check for every rule.** One command tests the server and scans it from outside, on IPv4 and IPv6. A check that could not run counts as failed.
 
@@ -63,7 +64,7 @@ needs: {postgres: {memory: 512m}}
 
 Its passwords go in a second file next to it, `blog.sops.yml`, which you encrypt.
 
-Four commands do the work. All of them run on your computer and never change it:
+Five commands do the work. All of them run on your computer and never change its settings:
 
 | Command | What it does |
 |---|---|
@@ -71,6 +72,7 @@ Four commands do the work. All of them run on your computer and never change it:
 | `bin/verify ../my-servers` | Checks every rule on the server and scans it from outside |
 | `bin/restore ../my-servers web1 blog` | Brings the data of an app back from a backup |
 | `bin/rollback ../my-servers web1 blog` | Starts the version of an app that ran before this one |
+| `bin/archive ../my-servers web1 2027-01-15` | Fetches the logs of one day, up to 13 months back |
 
 An app file that is unsafe or incomplete is refused before anything on the server changes.
 
@@ -149,7 +151,7 @@ tests/vm/stop
 | Apps, databases and HTTPS | Done |
 | Backups and restore | Done |
 | Automatic deploys from GitHub, A/B tests, staging | Done |
-| Monitoring, alerts by email, load test | Being tested |
+| Monitoring, alerts by email, load test | Done |
 
 Version 1.0 is all of these. **Done** means that it passes its tests on virtual machines.
 

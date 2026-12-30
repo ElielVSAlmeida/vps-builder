@@ -1,0 +1,6 @@
+monitoring_check_settings: "{{ monitoring | default({}) }}"
+monitoring_check_server_token: "{{ monitoring_server_token | default('') }}"
+monitoring_check_grafana_token: "{{ monitoring_grafana_token | default('') }}"
+monitoring_check_checks_token: "{{ monitoring_checks_token | default('') }}"
+monitoring_check_heartbeat_url: "{{ monitoring_heartbeat_url | default('') }}"
+monitoring_check_apps: "{{ inventory_dir }}/apps"

@@ -1,0 +1,8 @@
+collector_server: "{{ inventory_hostname }}"
+# Not all monitoring settings: the others are only for Grafana, and monitoring_check knows them.
+collector_metrics_service: "{{ monitoring.metrics }}"
+collector_logs_service: "{{ monitoring.logs }}"
+collector_token: "{{ monitoring_server_token }}"
+collector_devices: "{{ people | map(attribute='devices') | flatten | map(attribute='wireguard_address') }}"
+collector_user_offset: "{{ container_user_offset }}"
+collector_ca: "{{ monitoring_ca | default('') }}"

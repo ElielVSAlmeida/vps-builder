@@ -1,0 +1,28 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Write down new log lines and numbers for the long-term copy
+{# The mount through which the collector sees Docker's logs. See roles/collector. #}
+After=vps-metrics.service run-vps\x2dlogs.mount
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vps-archive collect
+# The first time, it reads all that Docker still has.
+TimeoutStartSec=20min
+# The apps come first.
+Nice=15
+CPUWeight=10
+IOWeight=10
+MemoryMax=512M
+# It reads what strangers wrote, so it gets no way out and no key.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET
+InaccessiblePaths=/etc/vps-backup /srv
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+ProtectSystem=strict
+ReadWritePaths=/var/lib/vps-archive
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true

@@ -1,0 +1,275 @@
+{{ ansible_managed | comment('c') }}
+// What Grafana Alloy reads on this server, and where it sends it (M1, M2, M4, M5).
+logging {
+	level = "warn"
+}
+
+// ---- Numbers ----
+
+prometheus.exporter.unix "server" {
+	set_collectors = ["cpu", "diskstats", "filesystem", "loadavg", "meminfo", "netdev", "textfile", "time", "vmstat"]
+
+	filesystem {
+		fs_types_exclude = "^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fuse.*|hugetlbfs|mqueue|nsfs|overlay|proc|pstore|securityfs|squashfs|sysfs|tmpfs|tracefs)$"
+		// The second is the same disk again, as this program sees it.
+		mount_points_exclude = "^/(var/lib/docker|{{ __collector_logs[1:] }})($|/)"
+	}
+
+	// Every container start makes one with a new name.
+	netdev {
+		device_exclude = "^(veth.*|br-.*|docker0|lo)$"
+	}
+
+	// Written by vps-metrics: containers, health, backups, deploys and dates.
+	textfile {
+		directory = "/run/vps-metrics"
+	}
+}
+
+prometheus.exporter.self "collector" { }
+
+// Once a minute, because Grafana counts more than that as more numbers.
+prometheus.scrape "server" {
+	targets         = prometheus.exporter.unix.server.targets
+	job_name        = "server"
+	scrape_interval = "1m"
+	forward_to      = [prometheus.remote_write.grafana.receiver]
+}
+
+prometheus.scrape "collector" {
+	targets         = prometheus.exporter.self.collector.targets
+	job_name        = "collector"
+	scrape_interval = "1m"
+	forward_to      = [prometheus.relabel.collector.receiver]
+}
+
+// Of its hundreds of numbers about itself: the visits it counted below, and which log lines
+// arrived or were lost.
+prometheus.relabel "collector" {
+	rule {
+		source_labels = ["__name__"]
+		regex         = "web_.+|loki_process_dropped_lines_by_label_total|loki_write_(dropped|sent)_entries_total|process_resident_memory_bytes"
+		action        = "keep"
+	}
+
+	rule {
+		regex  = "component_.+"
+		action = "labeldrop"
+	}
+	forward_to = [prometheus.remote_write.grafana.receiver]
+}
+
+prometheus.remote_write "grafana" {
+	external_labels = {server = "{{ collector_server }}"}
+
+	endpoint {
+		url = "{{ collector_metrics_service.url }}"
+
+		basic_auth {
+			username      = "{{ collector_metrics_service.user }}"
+			password_file = sys.env("CREDENTIALS_DIRECTORY") + "/token"
+		}
+{% if collector_ca %}
+
+		tls_config {
+			ca_file = "{{ __collector_ca_file }}"
+		}
+{% endif %}
+	}
+
+	// What waits on the disk while Grafana cannot be reached (M6).
+	wal {
+		truncate_frequency = "30m"
+		max_keepalive_time = "2h"
+	}
+}
+
+// ---- Logs of containers ----
+
+// Also written by vps-metrics, so that nothing here has to ask Docker.
+discovery.file "containers" {
+	files            = ["/run/vps-metrics/containers.json"]
+	refresh_interval = "15s"
+}
+
+// Remembers how far it got. While Grafana is away it stops reading, and Docker's own files
+// are what waits, with their limit per container (R1).
+loki.source.file "containers" {
+	targets    = discovery.file.containers.targets
+	forward_to = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+	stage.docker { }
+
+	// Has the number of the container in it, which is new after every deploy.
+	stage.label_drop {
+		values = ["filename", "stream"]
+	}
+
+	// Visits. The web server wrote these fields, never a visitor or an app.
+	stage.match {
+		selector = "{app=\"_web\"} |= \"\\\"msg\\\":\\\"handled request\\\"\""
+
+		stage.json {
+			expressions = {
+				app       = "app",
+				container = "container",
+				duration  = "duration",
+				status    = "status",
+			}
+		}
+
+		// "app-blog-web-b-1" to "web-b". Empty when no container was asked.
+		stage.template {
+			source   = "container"
+			template = "{% raw %}{{ if .container }}{{ TrimSuffix (TrimPrefix .container (printf \"app-%s-\" .app)) \"-1\" }}{{ end }}{% endraw %}"
+		}
+
+		// The web server writes 499 when a visitor went away before there was an answer. As
+		// "4xx" it would look like a mistake of the visitor, but the app may hang.
+		stage.template {
+			source   = "status"
+			template = "{% raw %}{{ if eq .status \"499\" }}gave_up{{ else }}{{ printf \"%.1s\" .status }}xx{{ end }}{% endraw %}"
+		}
+
+		stage.labels {
+			values = {app = "", container = "", status = ""}
+		}
+
+		stage.metrics {
+			metric.counter {
+				name              = "requests_total"
+				prefix            = "web_"
+				description       = "Visits, by the first digit of the answer, or gave_up"
+				match_all         = true
+				action            = "inc"
+				max_idle_duration = "24h"
+			}
+		}
+
+		stage.label_drop {
+			values = ["status"]
+		}
+
+		stage.metrics {
+			metric.histogram {
+				name              = "request_seconds"
+				prefix            = "web_"
+				description       = "How long the answers took"
+				source            = "duration"
+				buckets           = [0.1, 0.25, 0.5, 1, 2.5, 5, 10]
+				max_idle_duration = "24h"
+			}
+		}
+
+		stage.static_labels {
+			values = {container = "caddy"}
+		}
+	}
+
+	// One app cannot use up what is free for all (M5). All of it stays on the server, and
+	// in the long-term copy.
+	stage.limit {
+		by_label_name = "app"
+		rate          = {{ __collector_lines_a_second }}
+		burst         = {{ __collector_lines_at_once }}
+		drop          = true
+	}
+	forward_to = [loki.write.grafana.receiver]
+}
+
+// ---- The server's own log ----
+
+loki.relabel "journal" {
+	rule {
+		source_labels = ["__journal__transport"]
+		regex         = "kernel"
+		target_label  = "unit"
+		replacement   = "kernel"
+	}
+
+	rule {
+		source_labels = ["__journal__systemd_unit"]
+		regex         = "(.+)"
+		target_label  = "unit"
+	}
+
+	// These have a new number every time: logins, containers and commands of systemd-run.
+	rule {
+		source_labels = ["unit"]
+		regex         = "(session|docker|run)-.+"
+		target_label  = "unit"
+	}
+
+	rule {
+		source_labels = ["__journal_syslog_identifier"]
+		target_label  = "program"
+	}
+	forward_to = []
+}
+
+loki.source.journal "server" {
+	max_age       = "12h"
+	relabel_rules = loki.relabel.journal.rules
+	forward_to    = [loki.process.journal.receiver]
+}
+
+loki.process "journal" {
+	stage.label_drop {
+		values = ["job"]
+	}
+
+	// The devices in the config. Whoever got in from anywhere else is a stranger.
+	stage.match {
+		selector = "{program=\"sshd-session\"} |~ \"^Accepted [^ ]+ for \" !~ \" from ({{ __collector_known_addresses }}) port \""
+
+		stage.static_labels {
+			values = {event = "strange_login"}
+		}
+	}
+
+	// The provider's console. Nobody uses it, except in an emergency.
+	stage.match {
+		selector = "{program=\"login\"} |= \"session opened for user\""
+
+		stage.static_labels {
+			values = {event = "strange_login"}
+		}
+	}
+
+	// Each part of the server on its own (M5). With one limit for all, a restart alone used
+	// it up, and the login of a stranger could be among the lines that were left out.
+	stage.limit {
+		by_label_name = "unit"
+		rate          = {{ __collector_lines_a_second }}
+		burst         = {{ __collector_lines_at_once }}
+		drop          = true
+	}
+
+	// Any program chooses its own name, so it is no label, which are limited in number.
+	stage.structured_metadata {
+		values = {program = ""}
+	}
+	forward_to = [loki.write.grafana.receiver]
+}
+
+loki.write "grafana" {
+	external_labels = {server = "{{ collector_server }}"}
+
+	endpoint {
+		url                 = "{{ collector_logs_service.url }}"
+		max_backoff_retries = 0 // never give up, so nothing is lost while Grafana is away
+
+		basic_auth {
+			username      = "{{ collector_logs_service.user }}"
+			password_file = sys.env("CREDENTIALS_DIRECTORY") + "/token"
+		}
+{% if collector_ca %}
+
+		tls_config {
+			ca_file = "{{ __collector_ca_file }}"
+		}
+{% endif %}
+	}
+}

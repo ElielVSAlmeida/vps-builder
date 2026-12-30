@@ -1,0 +1,3 @@
+metrics_apps: "{{ app_config_apps }}"
+metrics_web_mode: "{{ web_mode }}"
+metrics_logins: "{{ registry_logins }}"

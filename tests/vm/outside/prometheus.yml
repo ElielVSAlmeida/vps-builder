@@ -1,0 +1,4 @@
+# A saved machine wakes up with an old clock, so numbers can arrive in the wrong order.
+storage:
+  tsdb:
+    out_of_order_time_window: 2h

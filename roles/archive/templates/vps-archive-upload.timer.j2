@@ -1,0 +1,10 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Bring the logs and numbers to the storage, by itself
+
+[Timer]
+OnCalendar={{ archive_upload_times }}
+RandomizedDelaySec=1min
+
+[Install]
+WantedBy=timers.target

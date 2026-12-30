@@ -5,3 +5,4 @@ server_check_login_keys: >-
   {{ people | selectattr('name', 'equalto', operator_login)
      | map(attribute='devices') | flatten | map(attribute='ssh_key') }}
 server_check_app_memory: "{{ app_config_memory_mb }}"
+server_check_apps: "{{ app_config_apps | length }}"

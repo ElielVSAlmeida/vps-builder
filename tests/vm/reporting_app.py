@@ -2,6 +2,7 @@
 
 /healthz              answers 200
 /crash                hangs up without an answer, like a program that dies
+/say?text=T&times=N   prints a text into its log, N times
 /report?reach=H:P     JSON: its secrets, settings, visitor, and whether H:P accepts it
 """
 
@@ -45,7 +46,11 @@ class Page(BaseHTTPRequestHandler):
         if url.path == "/crash":
             Page.crashes += 1
             return None
-        targets = parse_qs(url.query).get("reach", [])
+        asked = parse_qs(url.query)
+        if url.path == "/say":
+            print("\n".join(asked["text"] * int(asked["times"][0])), flush=True)
+            return self.answer("said")
+        targets = asked.get("reach", [])
         secrets = Path("/run/secrets")
         report = {
             "visitor": self.headers.get("X-Forwarded-For"),
@@ -56,6 +61,7 @@ class Page(BaseHTTPRequestHandler):
             "version": os.environ.get("AB_VERSION"),
             "color": os.environ.get("COLOR"),
             "login": self.headers.get("Authorization"),
+            "request_id": self.headers.get("X-Request-ID"),
             "crashes": self.crashes,
             "writes": {name: can_write(name) for name in FOLDERS},
             "worker": HEARTBEAT.exists() and time.time() - HEARTBEAT.stat().st_mtime,

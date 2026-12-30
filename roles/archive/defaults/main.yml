@@ -1,0 +1,4 @@
+archive_collect_times: "*:0/5"
+# Between two copies of the apps, which use the same storage.
+archive_upload_times: "*:10"
+archive_storage: "{{ backup_storage.url }}"

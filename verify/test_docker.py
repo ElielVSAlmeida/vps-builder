@@ -1,9 +1,11 @@
 """Docker itself, before any app. One test per requirement (PRD sections 6 and 9)."""
 
 import json
+import warnings
 from typing import Any
 
 import probe
+from app_files import App
 from conftest import Server
 
 NIGHT = range(2, 5)  # hours, so 02:00 to 04:59
@@ -46,6 +48,17 @@ def test_R3_there_is_a_small_swap_file(server: Server) -> None:
     sizes = server.as_root("swapon --show=NAME,SIZE --bytes --noheadings --raw")
     swap = dict(line.split() for line in sizes.splitlines())
     assert int(swap["/swapfile"]) > 900_000_000
+
+
+def test_R6_there_are_not_too_many_apps(server: Server, apps: list[App]) -> None:
+    """Only a warning: apps that are seldom busy can share a processor."""
+    processors = int(server.as_operator("nproc --all"))
+    enough = max(1, processors - 1)
+    if len(apps) > enough:
+        warnings.warn(
+            f"{len(apps)} apps on {processors} processors: more than {enough} can slow"
+            " each other down when they are busy at the same time"
+        )
 
 
 def test_R4_unused_images_are_removed_at_night(server: Server) -> None:

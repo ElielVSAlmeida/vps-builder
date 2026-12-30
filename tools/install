@@ -17,7 +17,7 @@ trap 'rm -rf "$download"' EXIT
 
 # Example: fetch getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 "$sha256" sops
 fetch() {
-    curl -fsSL --max-time 120 -o "$download/$3" "https://github.com/$1"
+    curl -fsSL --retry 5 --max-time 120 -o "$download/$3" "https://github.com/$1"
     echo "$2  $download/$3" | sha256sum --check --quiet
 }
 

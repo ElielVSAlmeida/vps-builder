@@ -1,0 +1,27 @@
+__metrics_github: "{{ metrics_logins | selectattr('registry', 'equalto', 'ghcr.io') | list }}"
+
+# Such as "2027-01-28 17:05:18 UTC". A token without an end has no such header.
+__metrics_token_end: "{{ __metrics_github_answer.github_authentication_token_expiration | default('') }}"
+
+# What roles/server_programs/files/vps_metrics/settings.py reads.
+__metrics_settings:
+  websites: >-
+    {%- set websites = [] -%}
+    {%- for app in metrics_apps -%}
+    {%- for version in app.versions -%}
+    {%- set _ = websites.append({
+          'app': app.name, 'container': version.service, 'port': app.port | int,
+          'health': app.health, 'domain': app.domains[0]}) -%}
+    {%- endfor -%}
+    {%- endfor -%}
+    {{ websites }}
+  domains: "{{ metrics_apps | map(attribute='domains') | flatten }}"
+  certificates: >-
+    {{ {'cloudflare certificate': '/srv/caddy/config/cloudflare.pem'}
+       if metrics_apps and metrics_web_mode == 'cloudflare' else {} }}
+  dates: >-
+    {{ {'registry token': __metrics_token_end | regex_replace(' UTC$', '+00:00') | regex_replace(' ([+-][0-9]{4})$', '\1')}
+       if __metrics_token_end else {} }}
+
+# Docker takes the networks of the apps from these.
+__metrics_containers: [172.16.0.0/12, 192.168.0.0/16]

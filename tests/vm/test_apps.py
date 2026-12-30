@@ -6,6 +6,7 @@ Needs the test machines: tests/vm/start
 
 import json
 import secrets
+import time
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,9 @@ def test_S2_app_reads_its_own_secrets_and_writes_only_where_it_may() -> None:
 
 
 def test_C4_worker_runs_next_to_the_app() -> None:
+    # It gives one every second. The clock of this machine has just jumped forward, by 32
+    # minutes on GitHub on 2026-12-29, so the last one from before looks that old.
+    time.sleep(3)
     assert 0 <= report()["worker"] < 5, "seconds since its last sign of life"
 
 

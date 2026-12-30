@@ -1,0 +1,10 @@
+# It reports a login from any address that is no device of the config. Without this, a new
+# device would look like a break-in until the next complete run.
+- name: See whether it is installed
+  ansible.builtin.stat:
+    path: /etc/systemd/system/alloy.service
+  register: __collector_known
+
+- name: Give it the devices of the config
+  ansible.builtin.import_tasks: main.yml
+  when: __collector_known.stat.exists
