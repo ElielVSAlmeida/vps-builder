@@ -124,10 +124,10 @@ def test_M4_a_noisy_program_hides_no_login() -> None:
     ]
     for login in said:
         bench.as_root(f"systemd-cat --identifier=sshd-session echo '{login}'")
+    wait_for(lambda: sorted(strange_logins()) == said, "sign of all three logins")
     lost = "loki_process_dropped_lines_by_label_total"
     noisy = f'{lost}{{label_value="noisy.service"}} > 0'
     assert wait_for(lambda: watched.numbers(noisy), "count of what was dropped")
-    assert sorted(strange_logins()) == said
 
 
 def the_phone_gets_another_address(everyone: dict[str, Any]) -> None:
